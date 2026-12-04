@@ -30,3 +30,6 @@ backend/skills-lock.json
 # OS / editor
 .DS_Store
 *.log
+
+# Local notes
+prompt0.txt
