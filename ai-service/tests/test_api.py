@@ -1,0 +1,61 @@
+import os
+
+os.environ["INTERNAL_SECRET"] = "test-secret"
+os.environ["GEMINI_API_KEY"] = ""
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.config import settings  # noqa: E402
+from app.llm import ChatResult, OcrResult, set_llm  # noqa: E402
+from app.main import app  # noqa: E402
+
+settings.cache_clear()
+client = TestClient(app)
+H = {"X-Internal-Secret": "test-secret"}
+
+
+class FakeLLM:
+    def chat(self, lang, context, history, user_input):
+        return ChatResult(reply="Go to hospital", severity="EMERGENCY", actions=[], doctor_summary=["x"], risk="CRITICAL")
+
+    def ocr(self, image, mime, kind):
+        return OcrResult(text="LDL Cholesterol : 162 mg/dL", title="Lipid profile")
+
+    def transcribe(self, audio, mime, lang):
+        return "my knee hurts"
+
+
+def teardown_function():
+    set_llm(None)
+
+
+def test_rejects_missing_secret():
+    assert client.post("/v1/chat", json={"input": "hi"}).status_code == 401
+
+
+def test_503_when_gemini_not_configured():
+    set_llm(None)
+    r = client.post("/v1/chat", json={"input": "hi"}, headers=H)
+    assert r.status_code == 503
+
+
+def test_emergency_always_offers_sos():
+    set_llm(FakeLLM())
+    r = client.post("/v1/chat", json={"input": "dizzy", "lang": "kn"}, headers=H)
+    assert r.status_code == 200
+    assert r.json()["actions"][0]["action"] == "sos"
+
+
+def test_ocr_returns_text():
+    set_llm(FakeLLM())
+    r = client.post("/v1/ocr", files={"file": ("a.jpg", b"\xff\xd8fake", "image/jpeg")}, data={"kind": "REPORT"}, headers=H)
+    assert r.status_code == 200
+    assert r.json()["text"].startswith("LDL")
+    assert r.json()["engine"] == "gemini"
+
+
+def test_rejects_oversized_upload():
+    set_llm(FakeLLM())
+    big = b"0" * (10 * 1024 * 1024 + 10)
+    r = client.post("/v1/ocr", files={"file": ("a.jpg", big, "image/jpeg")}, headers=H)
+    assert r.status_code == 413

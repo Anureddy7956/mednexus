@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "MedNexus",
+    "slug": "mednexus",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mednexus.app",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "MedNexus listens when you press the mic so you can speak instead of typing.",
+        "NSSpeechRecognitionUsageDescription": "MedNexus converts your speech to text."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.mednexus.app",
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CALL_PHONE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "MedNexus uses the camera to capture medical reports, medicine strips and symptoms for your doctor.",
+          "photosPermission": "MedNexus lets you choose report photos to share with your doctor."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MedNexus shares your location with your family and hospital only during an emergency, with your consent."
+        }
+      ],
+      "expo-font",
+      "expo-secure-store",
+      "expo-audio"
+    ],
+    "scheme": "mednexus",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

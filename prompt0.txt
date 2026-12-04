@@ -1,0 +1,146 @@
+You are a senior full-stack software architect, mobile
+application developer, AI engineer and UI/UX designer.
+
+We are building a production-oriented healthcare
+application called MedNexus.
+
+PROJECT VISION:
+
+MedNexus is a unified healthcare platform that connects
+patients, family members, doctors, pharmacies and
+healthcare administrators.
+
+The application must be accessible to:
+1. Elderly people who cannot read.
+2. Young literate users.
+3. Family members managing healthcare for parents.
+4. Doctors managing multiple patients.
+5. Users requiring emergency assistance.
+
+CORE FEATURES:
+
+1. SIMPLE MODE
+- Voice-based interaction.
+- Speech-to-text.
+- Text-to-speech responses.
+- Large buttons.
+- Kannada, English, Hindi, Telugu and Tamil.
+- Medicine reminders.
+- Camera-based symptom/report submission.
+
+2. SMART CHAT MODE
+- AI-powered conversational interface.
+- Symptom information collection.
+- Medical report explanations.
+- Appointment booking.
+- Medicine information.
+- Conversation history.
+
+3. SMART DASHBOARD
+- Medical history.
+- Upcoming appointments.
+- Medicine schedules.
+- Health trends.
+- Medical reports.
+- Health locker with QR sharing.
+
+4. SMART CAMERA
+- Capture medical reports.
+- OCR-based text extraction.
+- Extract report values.
+- Highlight potentially abnormal values.
+- Allow doctor review.
+- Never independently diagnose from images.
+
+5. FAMILY HUB
+- Manage multiple family members.
+- View their medical information with consent.
+- Medicine reminders.
+- Missed medicine alerts.
+- Emergency contacts.
+- Hospital information.
+
+6. DOCTOR DASHBOARD
+- Doctor login.
+- Patient management.
+- Medical history.
+- Report review.
+- AI-generated summaries.
+- Approve or reject AI suggestions.
+- Appointment management.
+
+7. EMERGENCY SOS
+- One-tap emergency action.
+- Trusted hospital contact.
+- Emergency contact notification.
+- Location sharing with consent.
+- Emergency medical card.
+- Fallback emergency calling.
+
+TECH STACK:
+
+Mobile:
+React Native, Expo, TypeScript.
+
+Web:
+React, TypeScript.
+
+Backend:
+Node.js, Express.js, TypeScript.
+
+Database:
+PostgreSQL with Prisma ORM.
+
+AI Backend:
+Python, FastAPI.
+
+AI:
+Gemini API.
+
+Authentication:
+Firebase Authentication.
+
+OCR:
+PaddleOCR.
+
+Speech:
+Whisper for speech recognition.
+
+Storage:
+AWS S3.
+
+Notifications:
+Firebase Cloud Messaging.
+
+Background Jobs:
+Redis and BullMQ.
+
+PROJECT REQUIREMENTS:
+
+- Use modular architecture.
+- Write reusable components.
+- Follow clean coding practices.
+- Use TypeScript wherever possible.
+- Implement proper error handling.
+- Implement role-based authorization.
+- Protect sensitive medical information.
+- Never expose API keys in frontend code.
+- Use environment variables.
+- Never use real patient data for development.
+- Create unit and integration tests.
+- Maintain proper documentation.
+
+IMPORTANT:
+
+Do not generate the entire application immediately.
+
+First analyse the requirements.
+Create a complete technical architecture.
+Identify dependencies.
+Propose a project folder structure.
+Identify security risks.
+Create a development roadmap.
+
+Wait for my approval before implementation.
+
+Work incrementally and test every module.

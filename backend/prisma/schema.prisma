@@ -1,0 +1,300 @@
+// MedNexus data model.
+// Every table that holds health data hangs off a patient (User) so access
+// checks can always be answered by one question: "may this viewer see this patient?"
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER // patient and/or family caregiver
+  DOCTOR // verified family doctor
+  ADMIN // verifies doctor registrations
+}
+
+enum LinkStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum DoseStatus {
+  TAKEN
+  MISSED
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CANCELLED
+  DONE
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+enum Severity {
+  NOT_SERIOUS
+  SEE_DOCTOR
+  EMERGENCY
+}
+
+enum CaptureKind {
+  REPORT
+  STRIP
+  XRAY
+  SYMPTOM
+}
+
+enum Risk {
+  CRITICAL
+  MODERATE
+  LOW
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SosStatus {
+  ACTIVE
+  RESOLVED
+}
+
+model User {
+  id                   String   @id @default(cuid())
+  firebaseUid          String?  @unique
+  phone                String   @unique
+  name                 String
+  role                 Role     @default(USER)
+  doctorVerified       Boolean  @default(false)
+  lang                 String   @default("en")
+  dateOfBirth          DateTime?
+  bloodGroup           String?
+  allergies            String[]
+  conditions           String[]
+  trustedHospitalName  String?
+  trustedHospitalPhone String?
+  familyDoctorId       String?
+  familyDoctor         User?    @relation("FamilyDoctor", fields: [familyDoctorId], references: [id])
+  doctorPatients       User[]   @relation("FamilyDoctor")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  caregiverLinks     FamilyLink[]       @relation("Caregiver")
+  patientLinks       FamilyLink[]       @relation("Patient")
+  emergencyContacts  EmergencyContact[]
+  medicines          Medicine[]
+  doseLogs           DoseLog[]
+  appointments       Appointment[]      @relation("PatientAppointments")
+  doctorAppointments Appointment[]      @relation("DoctorAppointments")
+  chatMessages       ChatMessage[]
+  reports            Report[]
+  metrics            HealthMetric[]
+  suggestions        AiSuggestion[]     @relation("PatientSuggestions")
+  reviewed           AiSuggestion[]     @relation("ReviewerSuggestions")
+  sosEvents          SosEvent[]
+  notifications      Notification[]
+  shareTokens        ShareToken[]
+  deviceTokens       DeviceToken[]
+}
+
+/// Caregiver (son/daughter) may view a patient's data only after the patient ACCEPTS.
+model FamilyLink {
+  id                  String     @id @default(cuid())
+  caregiverId         String
+  patientId           String
+  relation            String
+  status              LinkStatus @default(PENDING)
+  missedDoseAlertMins Int        @default(30)
+  createdAt           DateTime   @default(now())
+  caregiver           User       @relation("Caregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  patient             User       @relation("Patient", fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([caregiverId, patientId])
+}
+
+model EmergencyContact {
+  id       String @id @default(cuid())
+  userId   String
+  name     String
+  phone    String
+  priority Int    @default(1)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Medicine {
+  id        String    @id @default(cuid())
+  patientId String
+  name      String
+  dose      String
+  times     String[] // "HH:mm" in the patient's local time
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  patient   User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doseLogs  DoseLog[]
+}
+
+/// One row per scheduled dose that was taken or missed. Absence = still due.
+model DoseLog {
+  id           String     @id @default(cuid())
+  medicineId   String
+  patientId    String
+  scheduledFor DateTime
+  status       DoseStatus
+  takenAt      DateTime?
+  medicine     Medicine   @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  patient      User       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([medicineId, scheduledFor])
+  @@index([patientId, scheduledFor])
+}
+
+model Appointment {
+  id        String            @id @default(cuid())
+  patientId String
+  doctorId  String
+  startsAt  DateTime
+  token     Int
+  reason    String?
+  status    AppointmentStatus @default(BOOKED)
+  createdAt DateTime          @default(now())
+  patient   User              @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
+  doctor    User              @relation("DoctorAppointments", fields: [doctorId], references: [id])
+
+  @@index([doctorId, startsAt])
+}
+
+model ChatMessage {
+  id        String    @id @default(cuid())
+  userId    String
+  role      ChatRole
+  text      String
+  severity  Severity?
+  actions   Json?
+  imageKey  String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Report {
+  id        String        @id @default(cuid())
+  patientId String
+  kind      CaptureKind
+  imageKey  String
+  title     String
+  note      String
+  ocrText   String?
+  reviewed  Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  patient   User          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  values    ReportValue[]
+}
+
+model ReportValue {
+  id       String  @id @default(cuid())
+  reportId String
+  name     String
+  value    Float
+  unit     String
+  refLow   Float
+  refHigh  Float
+  abnormal Boolean
+  report   Report  @relation(fields: [reportId], references: [id], onDelete: Cascade)
+}
+
+model HealthMetric {
+  id         String   @id @default(cuid())
+  patientId  String
+  type       String // e.g. FASTING_SUGAR, BP_SYSTOLIC
+  value      Float
+  unit       String
+  recordedAt DateTime @default(now())
+  patient    User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, type, recordedAt])
+}
+
+/// AI output is a DRAFT until a doctor approves it. Nothing here is a diagnosis.
+model AiSuggestion {
+  id         String       @id @default(cuid())
+  patientId  String
+  sourceType String // CHAT | REPORT | SOS
+  sourceId   String?
+  summary    String[]
+  suggestion String
+  risk       Risk
+  status     ReviewStatus @default(PENDING)
+  doctorNote String?
+  reviewerId String?
+  reviewedAt DateTime?
+  createdAt  DateTime     @default(now())
+  patient    User         @relation("PatientSuggestions", fields: [patientId], references: [id], onDelete: Cascade)
+  reviewer   User?        @relation("ReviewerSuggestions", fields: [reviewerId], references: [id])
+
+  @@index([status, risk])
+}
+
+model SosEvent {
+  id         String    @id @default(cuid())
+  patientId  String
+  lat        Float?
+  lng        Float?
+  status     SosStatus @default(ACTIVE)
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  patient    User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Health-locker QR. Only a SHA-256 hash of the token is stored.
+model ShareToken {
+  id        String    @id @default(cuid())
+  patientId String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  patient   User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+}
+
+model DeviceToken {
+  token     String   @id
+  userId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Who looked at whose medical data, and when.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  patientId String?
+  action    String
+  createdAt DateTime @default(now())
+
+  @@index([patientId, createdAt])
+}

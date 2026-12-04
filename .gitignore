@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets — only the .env.example templates are committed
+.env
+.env.*
+!.env.example
+
+# Generated / build output
+backend/generated/
+backend/uploads/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/expo-env.d.ts
+mobile/ios/
+mobile/android/
+*.tsbuildinfo
+.pytest_cache/
+
+# Prisma CLI's bundled AI-assistant docs (re-created by `prisma init`)
+backend/.agents/
+backend/.claude/
+backend/.windsurf/
+backend/skills-lock.json
+
+# OS / editor
+.DS_Store
+*.log

@@ -1,0 +1,6 @@
+# Optional: run speech and OCR on your own server instead of Gemini (large downloads).
+faster-whisper>=1.0
+paddleocr>=2.8
+paddlepaddle>=2.6
+pillow
+numpy

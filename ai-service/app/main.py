@@ -1,0 +1,107 @@
+"""MedNexus AI service.
+
+Only the Node backend calls this service (shared secret). It holds the Gemini key,
+and it never stores anything: requests in, structured answers out.
+"""
+
+import hmac
+import logging
+from typing import Literal
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from .config import settings
+from .engines import paddle_ocr, whisper_transcribe
+from .llm import Action, ChatResult, NotConfigured, get_llm
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("ai-service")
+
+app = FastAPI(title="MedNexus AI", docs_url=None, redoc_url=None)
+
+MAX_IMAGE = 10 * 1024 * 1024
+MAX_AUDIO = 15 * 1024 * 1024
+
+
+def internal_only(x_internal_secret: str = Header(default="")) -> None:
+    expected = settings().internal_secret
+    if not expected or not hmac.compare_digest(x_internal_secret, expected):
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+
+def llm_or_503():
+    try:
+        return get_llm()
+    except NotConfigured as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "gemini": bool(settings().gemini_api_key)}
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=4000)
+
+
+class ChatIn(BaseModel):
+    lang: str = "en"
+    messages: list[Turn] = Field(default_factory=list, max_length=20)
+    input: str = Field(min_length=1, max_length=2000)
+    patient_context: str = Field(default="", max_length=4000)
+
+
+@app.post("/v1/chat", response_model=ChatResult, dependencies=[Depends(internal_only)])
+def chat(body: ChatIn):
+    llm = llm_or_503()
+    try:
+        result = llm.chat(body.lang, body.patient_context, [m.model_dump() for m in body.messages], body.input)
+    except Exception:
+        log.exception("chat failed")
+        raise HTTPException(status_code=502, detail="model error")
+    # Safety net: an EMERGENCY answer must always offer SOS.
+    if result.severity == "EMERGENCY" and not any(a.action == "sos" for a in result.actions):
+        result.actions.insert(0, Action(label="SOS now", action="sos"))
+    return result
+
+
+async def _read(upload: UploadFile, limit: int) -> bytes:
+    data = await upload.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(status_code=413, detail="file too large")
+    return data
+
+
+@app.post("/v1/ocr", dependencies=[Depends(internal_only)])
+async def ocr(file: UploadFile = File(...), kind: str = Form("REPORT")):
+    image = await _read(file, MAX_IMAGE)
+    mime = file.content_type or "image/jpeg"
+
+    local = paddle_ocr(image)
+    if local is not None and kind == "REPORT":
+        return {"text": local, "title": "Medical report", "strip_name": None, "engine": "paddleocr"}
+
+    llm = llm_or_503()
+    try:
+        r = llm.ocr(image, mime, kind)
+    except Exception:
+        log.exception("ocr failed")
+        raise HTTPException(status_code=502, detail="model error")
+    return {**r.model_dump(), "engine": "gemini"}
+
+
+@app.post("/v1/stt", dependencies=[Depends(internal_only)])
+async def stt(file: UploadFile = File(...), lang: str = Form("en")):
+    audio = await _read(file, MAX_AUDIO)
+    text = whisper_transcribe(audio, lang)
+    if text is not None:
+        return {"text": text, "engine": "whisper"}
+    llm = llm_or_503()
+    try:
+        return {"text": llm.transcribe(audio, file.content_type or "audio/m4a", lang), "engine": "gemini"}
+    except Exception:
+        log.exception("stt failed")
+        raise HTTPException(status_code=502, detail="model error")
