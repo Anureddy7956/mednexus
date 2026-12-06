@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Lang } from '@/i18n';
 import { api } from '@/services/api';
 import { speak } from '@/services/speech';
@@ -79,11 +79,11 @@ export function LiveScan({
     if (!cameraRef.current || busyRef.current) return null;
     busyRef.current = true;
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
       if (cancelledRef.current || doneRef.current || !photo?.uri) return null;
-      const ctx = ImageManipulator.manipulate(photo.uri).resize({ width: 1600 });
+      const ctx = ImageManipulator.manipulate(photo.uri).resize({ width: 1200 });
       const rendered = await ctx.renderAsync();
-      const saved = await rendered.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+      const saved = await rendered.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
       if (cancelledRef.current || doneRef.current) return null;
       if (kind === 'STRIP') {
         return await api.upload<StripScanRes>('/v1/scan/strip', { uri: saved.uri, name: 'frame.jpg', type: 'image/jpeg' });
@@ -124,7 +124,7 @@ export function LiveScan({
       if (kind === 'STRIP') {
         let unreadable = 0;
         let throwStreak = 0;
-        for (let frame = 1; frame <= 5; frame++) {
+        for (let frame = 1; frame <= 3; frame++) {
           await sleep(frame === 1 ? 1000 : 1400);
           if (isStopped() || !cameraRef.current) return;
           if (busyRef.current) continue;
@@ -180,7 +180,7 @@ export function LiveScan({
       </View>
       <View style={styles.bottom}>
         <Pressable accessibilityRole="button" onPress={() => void captureNow()} style={styles.captureBtn}>
-          <Text style={styles.cancelText}>{t('capture')}</Text>
+          {capturing ? <ActivityIndicator color={colors.white} /> : <Text style={styles.cancelText}>{t('capture')}</Text>}
         </Pressable>
         <Pressable accessibilityRole="button" onPress={finishCancel} style={styles.cancelBtn}>
           <Text style={styles.cancelText}>{t('cancel')}</Text>

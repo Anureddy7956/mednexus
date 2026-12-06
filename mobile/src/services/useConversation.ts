@@ -88,7 +88,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
             const payload = pendingTurn;
             pendingTurn = undefined;
             setState('thinking');
-            res = await api.post<VoiceTurnRes>('/v1/voice/turn', { ...payload, mode: 'simple' }, 30000);
+            res = await api.post<VoiceTurnRes>('/v1/voice/turn', { ...payload, mode: 'simple' });
           } else {
             setState('listening');
             const text = await voice.listen();
