@@ -65,7 +65,7 @@ def groq_json(
     if r.status_code == 429:
         time.sleep(2.0)
         r = _post(body)
-    if r.status_code == 400 and schema and "tool_use_failed" in r.text:
+    if r.status_code == 400 and schema and ("tool_use_failed" in r.text or "json_validate_failed" in r.text):
         fallback_body = {**body, "response_format": {"type": "json_object"}}
         r = _post(fallback_body)
     if r.status_code != 200:
