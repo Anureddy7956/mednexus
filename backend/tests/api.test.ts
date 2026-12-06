@@ -210,4 +210,10 @@ describe('voice turn', () => {
     expect(sess.agent).toBeNull();
     expect(sess.pending).toBeNull();
   });
+
+  it('rejects punctuation-only text with 400', async () => {
+    const t = await login('+919100000094');
+    const r = await request(app).post('/v1/voice/turn').set(auth(t)).send({ text: '.' });
+    expect(r.status).toBe(400);
+  });
 });

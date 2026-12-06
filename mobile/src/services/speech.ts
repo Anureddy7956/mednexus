@@ -5,23 +5,34 @@ import { Platform } from 'react-native';
 import { speechTagFor, type Lang } from '@/i18n';
 import { api, ApiError } from './api';
 import { createVad, LISTEN } from './voiceLoop';
+import { bestVoice } from './voices';
 
 /** Text-to-speech in the user's language (runs on the phone, works offline). */
 export function speak(text: string, lang: Lang) {
   Speech.stop();
-  Speech.speak(text, { language: speechTagFor(lang), rate: 0.9 });
+  const tag = speechTagFor(lang);
+  void (async () => {
+    const voice = await bestVoice(tag);
+    Speech.speak(text, { language: tag, voice, rate: 1.0, pitch: 1.0 });
+  })();
 }
 
 export function speakAsync(text: string, lang: Lang): Promise<boolean> {
   return new Promise((resolve) => {
     Speech.stop();
-    Speech.speak(text, {
-      language: speechTagFor(lang),
-      rate: 0.85,
-      onDone: () => resolve(true),
-      onStopped: () => resolve(false),
-      onError: () => resolve(false),
-    });
+    const tag = speechTagFor(lang);
+    void (async () => {
+      const voice = await bestVoice(tag);
+      Speech.speak(text, {
+        language: tag,
+        voice,
+        rate: 1.0,
+        pitch: 1.0,
+        onDone: () => resolve(true),
+        onStopped: () => resolve(false),
+        onError: () => resolve(false),
+      });
+    })();
   });
 }
 

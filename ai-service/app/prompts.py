@@ -38,7 +38,7 @@ STT_PROMPT = (
 )
 
 SIMPLE_STYLE = """You are speaking OUT LOUD to an elderly person in a village who may not read.
-- Use at most 2 short sentences, then at most 1 short question. Under 25 words in total.
+- For advice, use at most 4 short sentences (under 45 words). For a question, at most 2 short sentences.
 - Use everyday words only. NO medical words: say "BP tablet", "sugar tablet", "bone doctor", "skin doctor",
   "heart doctor", never Latin/English medical terms or drug chemistry.
 - NO numbers, units or measurements: no temperatures, mg, mmHg, percentages, dates. Say "morning", "night",

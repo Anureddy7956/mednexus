@@ -266,6 +266,8 @@ Every alert goes through `notify()` (`backend/src/services/notify.ts`):
 - saved on the phone (so it applies instantly at next launch), and
 - saved on the server (`User.lang`), so **the AI replies** and **speech recognition** use the same language.
 
+For a natural voice on Android, install or update **"Speech Services by Google"**, then go to Settings → Text-to-speech → Speech Services by Google → Install voice data → choose the language (Kannada / Hindi / Telugu / Tamil / English (India)) → pick a **high-quality** voice. This is free and works offline.
+
 ---
 
 ## 16. Security summary

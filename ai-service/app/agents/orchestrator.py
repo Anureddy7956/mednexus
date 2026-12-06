@@ -3,14 +3,16 @@
 from .booking import run_booking
 from .common import TurnIn, TurnOut, simplify
 from .general import run_general
-from .medicine import run_medicine
+from .medicine import run_medicine, run_medicine_advice
 from .report import run_report
 from .router import route
 from .symptom import run_symptom
 
 AGENTS = {
     "symptom": run_symptom,
-    "medicine": run_medicine,
+    "medicine_identify": run_medicine,
+    "medicine_schedule": run_medicine,
+    "medicine_advice": run_medicine_advice,
     "report": run_report,
     "booking": run_booking,
     "general": run_general,
@@ -19,15 +21,18 @@ AGENTS = {
 
 def run_turn(t: TurnIn) -> TurnOut:
     if t.camera_result is not None:
-        agent_name = {"STRIP": "medicine", "REPORT": "report", "SYMPTOM": "symptom"}[t.camera_result.kind]
-    elif t.agent in AGENTS:
-        if t.state.get("awaiting"):
-            agent_name = t.agent
-        else:
-            routed = route(t.input)
-            agent_name = routed if routed != t.agent else t.agent
+        agent_name = {"STRIP": "medicine_identify", "REPORT": "report", "SYMPTOM": "symptom"}[t.camera_result.kind]
+    elif t.agent == "medicine" and t.state.get("awaiting") == "strip":
+        # User spoke instead of showing a strip: ignore old state and route freshly.
+        t = t.model_copy(update={"agent": None, "state": {}})
+        agent_name = route(t.input)
+    elif t.agent == "symptom" and t.state.get("awaiting"):
+        agent_name = "symptom"
     else:
         agent_name = route(t.input)
+
+    if agent_name in ("medicine_identify", "medicine_schedule"):
+        t = t.model_copy(update={"state": {**(t.state or {}), "intent": agent_name}})
 
     out = AGENTS[agent_name](t)
 

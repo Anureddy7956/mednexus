@@ -46,15 +46,23 @@ def _explain_other(read_name: str) -> str:
         return "unknown"
 
 
+def run_medicine_advice(t: TurnIn) -> TurnOut:
+    msg = "I cannot suggest a new medicine. If your doctor already gave you one for this, take it the way your doctor said. Shall I book your doctor?"
+    return TurnOut(
+        reply=translate_simple(msg, t.lang),
+        agent=None,
+        state={},
+        confirm={"action": "book", "reason": t.input[:200]},
+    )
+
+
 def run_medicine(t: TurnIn) -> TurnOut:
     state = dict(t.state or {})
     if t.camera_result is None:
-        low = t.input.lower()
-        if any(k in low for k in ("did i take", "which tablet now", "my tablets", "tablet time", "times", "taken")):
+        if state.get("intent") == "medicine_schedule":
             return _today_summary(t)
-        many = "many" in low or "all" in low
         reply = translate_simple("Show me the strip. I am opening the camera.", t.lang)
-        return TurnOut(reply=reply, agent="medicine", state={"awaiting": "strip", "many": many, "count": 0}, camera="STRIP")
+        return TurnOut(reply=reply, agent="medicine", state={"awaiting": "strip", "many": False, "count": 0}, camera="STRIP")
 
     cr = t.camera_result
     if cr.status == "match":

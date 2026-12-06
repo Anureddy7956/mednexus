@@ -27,6 +27,11 @@ EXT = {
     "audio/flac": "flac",
 }
 HALLUCINATIONS = {"thank you", "thanks for watching", "you", "bye", "thank you for watching", "subtitles by"}
+STT_HINT = (
+    "Health conversation with an elderly person in India. Words: fever, high fever, cold, cough, "
+    "headache, body pain, knee, swelling, swollen, vomiting, loose motions, dizziness, BP tablet, "
+    "sugar tablet, doctor, hospital, first aid, medicine, strip."
+)
 
 
 def groq_transcribe(audio: bytes, content_type: Optional[str], lang: str) -> str:
@@ -34,7 +39,7 @@ def groq_transcribe(audio: bytes, content_type: Optional[str], lang: str) -> str
     key = _key()
     base = (content_type or "").split(";")[0].strip().lower()
     ext = EXT.get(base, "m4a")
-    data = {"model": s.groq_stt_model, "response_format": "json", "temperature": "0"}
+    data = {"model": s.groq_stt_model, "response_format": "json", "temperature": "0", "prompt": STT_HINT}
     if lang in GROQ_LANG:
         data["language"] = GROQ_LANG[lang]
     try:
@@ -51,6 +56,6 @@ def groq_transcribe(audio: bytes, content_type: Optional[str], lang: str) -> str
         raise GroqError(f"Groq {r.status_code}: {r.text[:300]}")
     text = (r.json().get("text") or "").strip()
     cleaned = text.lower().translate(str.maketrans("", "", string.punctuation)).strip()
-    if len(audio) < 32 * 1024 and cleaned in HALLUCINATIONS:
+    if not cleaned or (len(audio) < 32 * 1024 and cleaned in HALLUCINATIONS):
         return ""
     return text

@@ -28,6 +28,6 @@ def needs_rewrite(text: str) -> bool:
         return True
     if re.search(r"[०-९೦-೯౦-౯௦-௯]", t):  # Devanagari/Kannada/Telugu/Tamil digits
         return True
-    if len(t.split()) > 30:
+    if len(t.split()) > 50:
         return True
     return any(b in t for b in BANNED)

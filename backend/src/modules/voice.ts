@@ -36,6 +36,9 @@ type Pending = { action: 'book' | 'remind'; reason?: string } | null;
 voiceRouter.post('/voice/turn', async (req, res) => {
   const user = me(req);
   const { text, mode, cameraResult } = bodySchema.parse(req.body);
+  if (!cameraResult && !/\p{L}/u.test(text)) {
+    return res.status(400).json({ error: 'empty', message: 'No speech detected' });
+  }
 
   // 1. Load or create VoiceSession; reset if older than 15 minutes.
   let session = await prisma.voiceSession.upsert({

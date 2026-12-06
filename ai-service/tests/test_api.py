@@ -65,6 +65,7 @@ def test_stt_uses_groq_when_configured(monkeypatch):
     assert r.json() == {"text": "nanna mandi novu", "engine": "groq"}
     assert sent["data"]["language"] == "kn"
     assert sent["data"]["model"] == "whisper-large-v3"
+    assert "Health conversation" in sent["data"]["prompt"]
     assert sent["name"] == "voice.m4a"
 
 

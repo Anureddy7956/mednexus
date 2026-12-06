@@ -94,7 +94,7 @@ def simplify(reply: str, lang: str) -> str:
     except Exception as e:
         log.warning("simplify rewrite failed: %s", e)
     parts = [p.strip() for p in re.split(r"(?<=[.!?।])\s+", reply.strip()) if p.strip()]
-    return " ".join(parts[:2]) if parts else reply
+    return " ".join(parts[:4]) if parts else reply
 
 
 def translate_simple(text: str, lang: str) -> str:
