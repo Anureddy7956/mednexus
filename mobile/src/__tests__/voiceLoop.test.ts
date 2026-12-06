@@ -59,6 +59,38 @@ describe('createVad', () => {
     t += 800;
     expect(vad.sample(-60)).toBe('stop');
   });
+
+  it('stops on pause even in a noisy room (-32 dBFS floor)', () => {
+    let t = 0;
+    const vad = createVad(() => t);
+    for (let i = 0; i < 3; i++) {
+      t += 150;
+      expect(vad.sample(-32)).toBe('continue');
+    }
+    t += 150;
+    expect(vad.sample(-12)).toBe('continue');
+    t += 800;
+    expect(vad.sample(-28)).toBe('continue');
+    t += 800;
+    expect(vad.sample(-28)).toBe('stop');
+    expect(vad.heardSpeech()).toBe(true);
+  });
+
+  it('ignores -160 warmup samples when calibrating noise floor', () => {
+    let t = 0;
+    const vad = createVad(() => t);
+    expect(vad.sample(-160)).toBe('continue');
+    t += 150;
+    expect(vad.sample(-32)).toBe('continue');
+    t += 150;
+    expect(vad.sample(-32)).toBe('continue');
+    t += 150;
+    expect(vad.sample(-12)).toBe('continue');
+    t += 800;
+    expect(vad.sample(-28)).toBe('continue');
+    t += 800;
+    expect(vad.sample(-28)).toBe('stop');
+  });
 });
 
 describe('isConversationEnd', () => {

@@ -84,6 +84,9 @@ BOOKING_TRIGGERS = (
 SEV_RANK = {"NOT_SERIOUS": 1, "SEE_DOCTOR": 2, "EMERGENCY": 3}
 DOCTOR_WORDS = ("doctor", "ವೈದ್ಯ", "डॉक्टर", "వైద్య", "மருத்துவ")
 _WARN_PHRASES = ("do not take", "don't take", "not take", "avoid taking", "stop taking")
+_TABLET_NOUNS = ("tablet", "tablets", "strip", "strips", "pill", "pills", "medicine", "medicines", "ಮಾತ್ರೆ", "गोली", "गोलियाँ", "మాత్ర", "మాత్రలు", "மாத்திரை")
+_IDENTIFY_HINTS = ("which", "what is this", "for what", "many", "identify", "find", "scan", "show", "confused", "ಯಾವ", "कौन", "क्या", "ఏది", "எந்த")
+_SCHEDULE_RE = re.compile(r"\b(did i take|have i taken|now|today|tonight|morning|afternoon|evening|night|when|give me|suggest|prescribe)\b")
 
 
 def _strip_last_question(text: str) -> str:
@@ -263,6 +266,22 @@ def run_brain(t: TurnIn) -> TurnOut:
             suggestion = act.get("suggestion") or suggestion
         elif atype == "end_conversation":
             end_conversation = True
+
+    # Rule 4: user asks to identify physical tablets/strips -> open STRIP camera.
+    if (
+        camera is None
+        and t.camera_result is None
+        and any(n in low_in for n in _TABLET_NOUNS)
+        and any(h in low_in for h in _IDENTIFY_HINTS)
+        and not _SCHEDULE_RE.search(low_in)
+    ):
+        camera = "STRIP"
+        reply = translate_simple(
+            "Okay, I will open the camera. Show me the medicine strip and I will tell you what it is for.",
+            t.lang,
+        )
+        tail = None
+        confirm = None
 
     # Rule 1: offer booking in code if SEE_DOCTOR and AI forgot propose_booking.
     if doc and tail is None and severity == "SEE_DOCTOR" and booking_allowed():

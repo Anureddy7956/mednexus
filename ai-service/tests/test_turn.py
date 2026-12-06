@@ -362,3 +362,61 @@ def test_own_prescribed_medicine_does_not_trigger_warning(monkeypatch):
     assert r.status_code == 200
     assert "do not take" not in r.json()["reply"].lower()
     assert r.json()["severity"] == "NOT_SERIOUS"
+
+
+def test_groq_json_retries_on_tool_use_failed(monkeypatch):
+    import app.groq_client as gc
+
+    class FakeResp:
+        def __init__(self, status_code, data):
+            self.status_code = status_code
+            self._data = data
+            self.text = str(data)
+
+        def json(self):
+            return self._data
+
+    seen_formats = []
+
+    def fake_post(_url, headers=None, json=None, timeout=None):
+        seen_formats.append(json["response_format"]["type"])
+        if len(seen_formats) == 1:
+            return FakeResp(400, {"error": {"code": "tool_use_failed"}})
+        return FakeResp(200, {"choices": [{"message": {"content": '{"reply":"ok"}'}}]})
+
+    monkeypatch.setattr(gc.httpx, "post", fake_post)
+    monkeypatch.setattr(gc, "_key", lambda: "k")
+    out = gc.groq_json("openai/gpt-oss-20b", "sys", [{"role": "user", "content": "hi"}], schema={"type": "object"})
+    assert out == {"reply": "ok"}
+    assert seen_formats == ["json_schema", "json_object"]
+
+
+def test_many_tablets_question_opens_strip_camera(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="You have BP and sugar tablets.", actions=[]),
+    )
+    r = client.post(
+        "/v1/turn",
+        json=_base_turn(input="I don't know, there are many tablets. Can you help me in finding which tablet is for what?"),
+        headers=H,
+    )
+    assert r.status_code == 200
+    assert r.json()["camera"] == "STRIP"
+    assert "camera" in r.json()["reply"].lower()
+    assert "strip" in r.json()["reply"].lower()
+
+
+def test_strip_other_names_tablet_and_explains_use(monkeypatch):
+    import app.agents.medicine as med_mod
+
+    monkeypatch.setattr(med_mod, "groq_json", lambda *_a, **_kw: {"use": "pain and fever"})
+    r = client.post(
+        "/v1/turn",
+        json=_base_turn(input="", camera_result={"kind": "STRIP", "status": "other", "read_name": "Dolo 650"}),
+        headers=H,
+    )
+    assert r.status_code == 200
+    assert "Dolo 650" in r.json()["reply"]
+    assert "pain and fever" in r.json()["reply"]

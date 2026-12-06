@@ -101,6 +101,32 @@ async def _read(upload: UploadFile, limit: int) -> bytes:
     return data
 
 
+def _groq_strip_name(ocr_text: str) -> str | None:
+    if not ocr_text.strip():
+        return None
+    from .groq_client import groq_json
+
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["strip_name"],
+        "properties": {"strip_name": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
+    }
+    try:
+        out = groq_json(
+            settings().groq_fast_model,
+            'From this noisy OCR text of an Indian medicine strip, extract ONLY the medicine brand or generic name and strength (e.g. "Dolo 650", "Paracetamol 500 mg", "Amlodipine 5 mg"). Ignore manufacturer, batch, MRP, expiry, and boilerplate like "Each film coated tablet". Return {"strip_name": str | null}.',
+            [{"role": "user", "content": ocr_text[:1500]}],
+            schema=schema,
+            timeout=8,
+            max_tokens=150,
+        )
+        name = str(out.get("strip_name") or "").strip()
+        return name or None
+    except Exception:
+        return None
+
+
 @app.post("/v1/ocr", dependencies=[Depends(internal_only)])
 async def ocr(file: UploadFile = File(...), kind: str = Form("REPORT")):
     image = await _read(file, MAX_IMAGE)
@@ -117,7 +143,9 @@ async def ocr(file: UploadFile = File(...), kind: str = Form("REPORT")):
 
     local = local_ocr(image)
     if local is not None:
-        strip_name = extract_strip_name(local) if kind == "STRIP" else None
+        strip_name = (_groq_strip_name(local) or extract_strip_name(local)) if kind == "STRIP" else None
+        if kind == "STRIP":
+            log.info("ocr strip_name=%r", strip_name)
         title = "Medicine strip" if kind == "STRIP" else "Medical report"
         return {"text": local, "title": title, "strip_name": strip_name, "engine": "local"}
 

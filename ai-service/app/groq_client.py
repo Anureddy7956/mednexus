@@ -1,6 +1,7 @@
 """All Groq calls go through here (OpenAI-compatible API, free key)."""
 import json
 import logging
+import time
 from typing import Optional
 
 import httpx
@@ -49,15 +50,24 @@ def groq_json(
     }
     if model.startswith("openai/gpt-oss"):
         body["reasoning_effort"] = settings().groq_reasoning_effort or "low"
-    try:
-        r = httpx.post(
-            f"{BASE}/chat/completions",
-            headers={"Authorization": f"Bearer {_key()}"},
-            json=body,
-            timeout=timeout,
-        )
-    except httpx.HTTPError as e:
-        raise GroqError(f"Groq unreachable: {e}") from e
+    def _post(req_body: dict) -> httpx.Response:
+        try:
+            return httpx.post(
+                f"{BASE}/chat/completions",
+                headers={"Authorization": f"Bearer {_key()}"},
+                json=req_body,
+                timeout=timeout,
+            )
+        except httpx.HTTPError as e:
+            raise GroqError(f"Groq unreachable: {e}") from e
+
+    r = _post(body)
+    if r.status_code == 429:
+        time.sleep(2.0)
+        r = _post(body)
+    if r.status_code == 400 and schema and "tool_use_failed" in r.text:
+        fallback_body = {**body, "response_format": {"type": "json_object"}}
+        r = _post(fallback_body)
     if r.status_code != 200:
         raise GroqError(f"Groq {r.status_code}: {r.text[:300]}")
     try:

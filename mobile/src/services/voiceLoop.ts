@@ -5,6 +5,7 @@ export const MAX_AUTO_TURNS = 10;
 export function createVad(now = () => Date.now()) {
   const startedAt = now();
   let floor = -60;
+  let hasFloor = false;
   let samples = 0;
   let heard = false;
   let lastSpeech = 0;
@@ -13,11 +14,18 @@ export function createVad(now = () => Date.now()) {
       const t = now();
       const level = typeof db === 'number' && isFinite(db) ? db : -160;
       if (samples < 3) {
-        floor = samples === 0 ? level : Math.min(floor, level);
+        if (level > -100) {
+          floor = hasFloor ? Math.min(floor, level) : level;
+          hasFloor = true;
+        }
         samples++;
         return 'continue'; // first ~450 ms = noise floor
       }
-      const threshold = Math.min(Math.max(floor + 12, -45), -30);
+      if (level > -100 && (!hasFloor || level < floor)) {
+        floor = level;
+        hasFloor = true;
+      }
+      const threshold = Math.min(Math.max(floor + 12, -45), -22);
       const speech = level > threshold;
       if (speech) {
         heard = true;

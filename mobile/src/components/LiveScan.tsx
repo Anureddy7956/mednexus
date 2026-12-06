@@ -30,9 +30,11 @@ export function LiveScan({
   const { t } = useApp();
   const [permission, requestPermission] = useCameraPermissions();
   const [ready, setReady] = useState(false);
+  const [capturing, setCapturing] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const cancelledRef = useRef(false);
   const doneRef = useRef(false);
+  const busyRef = useRef(false);
   const cbRef = useRef({ onResult, onCancel, t, lang });
   useEffect(() => {
     cbRef.current = { onResult, onCancel, t, lang };
@@ -73,6 +75,45 @@ export function LiveScan({
     }
   }, [permission, requestPermission]);
 
+  const scanOneFrame = async (): Promise<StripScanRes | null> => {
+    if (!cameraRef.current || busyRef.current) return null;
+    busyRef.current = true;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+      if (cancelledRef.current || doneRef.current || !photo?.uri) return null;
+      const ctx = ImageManipulator.manipulate(photo.uri).resize({ width: 1600 });
+      const rendered = await ctx.renderAsync();
+      const saved = await rendered.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+      if (cancelledRef.current || doneRef.current) return null;
+      if (kind === 'STRIP') {
+        return await api.upload<StripScanRes>('/v1/scan/strip', { uri: saved.uri, name: 'frame.jpg', type: 'image/jpeg' });
+      }
+      const rpt = await api.upload<{ id: string }>('/v1/reports', { uri: saved.uri, name: 'capture.jpg', type: 'image/jpeg' }, { kind });
+      finishResult({ kind, status: 'saved', reportId: rpt.id });
+      return null;
+    } finally {
+      busyRef.current = false;
+    }
+  };
+
+  const captureNow = async () => {
+    if (!ready || doneRef.current || capturing) return;
+    setCapturing(true);
+    try {
+      const r = await scanOneFrame();
+      if (!r || doneRef.current) return;
+      if (r.status === 'match' || r.status === 'other') {
+        finishResult({ kind: 'STRIP', ...r });
+      } else {
+        speak(cbRef.current.t('holdCloser'), cbRef.current.lang);
+      }
+    } catch {
+      // ignore single manual capture error
+    } finally {
+      setCapturing(false);
+    }
+  };
+
   useEffect(() => {
     if (!permission?.granted || !ready) return;
 
@@ -83,19 +124,13 @@ export function LiveScan({
       if (kind === 'STRIP') {
         let unreadable = 0;
         let throwStreak = 0;
-        let previous: StripScanRes | null = null;
-        for (let frame = 1; frame <= 8; frame++) {
-          await sleep(frame === 1 ? 1000 : 1500);
+        for (let frame = 1; frame <= 5; frame++) {
+          await sleep(frame === 1 ? 1000 : 1400);
           if (isStopped() || !cameraRef.current) return;
-          let r: StripScanRes;
+          if (busyRef.current) continue;
+          let r: StripScanRes | null;
           try {
-            const photo = await cameraRef.current.takePictureAsync({ quality: 0.5, skipProcessing: true });
-            if (isStopped() || !photo?.uri) continue;
-            const ctx = ImageManipulator.manipulate(photo.uri).resize({ width: 1024 });
-            const rendered = await ctx.renderAsync();
-            const saved = await rendered.saveAsync({ compress: 0.6, format: SaveFormat.JPEG });
-            if (isStopped()) return;
-            r = await api.upload<StripScanRes>('/v1/scan/strip', { uri: saved.uri, name: 'frame.jpg', type: 'image/jpeg' });
+            r = await scanOneFrame();
             throwStreak = 0;
           } catch {
             throwStreak += 1;
@@ -106,33 +141,22 @@ export function LiveScan({
             }
             continue;
           }
-          if (isStopped()) return;
+          if (!r || isStopped()) continue;
           if (r.status === 'unreadable') {
             unreadable += 1;
             if (unreadable === 2) speak(cbRef.current.t('holdCloser'), cbRef.current.lang);
             if (unreadable === 4) speak(cbRef.current.t('turnSlowly'), cbRef.current.lang);
             continue;
           }
-          if (
-            previous &&
-            previous.status === r.status &&
-            ((r.status === 'match' && previous.status === 'match' && previous.medicineId === r.medicineId) ||
-              (r.status === 'other' && previous.status === 'other' && previous.readName === r.readName))
-          ) {
-            finishResult({ kind: 'STRIP', ...r });
-            return;
-          }
-          previous = r;
+          finishResult({ kind: 'STRIP', ...r });
+          return;
         }
         if (!isStopped()) finishResult({ kind: 'STRIP', status: 'unsure' });
       } else {
         try {
           await sleep(2000);
           if (isStopped() || !cameraRef.current) return;
-          const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
-          if (isStopped() || !photo?.uri) return;
-          const rpt = await api.upload<{ id: string }>('/v1/reports', { uri: photo.uri, name: 'capture.jpg', type: 'image/jpeg' }, { kind });
-          if (!isStopped()) finishResult({ kind, status: 'saved', reportId: rpt.id });
+          await scanOneFrame();
         } catch {
           if (!isStopped()) finishCancel();
         }
@@ -142,6 +166,7 @@ export function LiveScan({
     return () => {
       running = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, permission?.granted, ready]);
 
   if (!permission?.granted) return null;
@@ -154,6 +179,9 @@ export function LiveScan({
         <View style={styles.guide} />
       </View>
       <View style={styles.bottom}>
+        <Pressable accessibilityRole="button" onPress={() => void captureNow()} style={styles.captureBtn}>
+          <Text style={styles.cancelText}>{t('capture')}</Text>
+        </Pressable>
         <Pressable accessibilityRole="button" onPress={finishCancel} style={styles.cancelBtn}>
           <Text style={styles.cancelText}>{t('cancel')}</Text>
         </Pressable>
@@ -167,7 +195,8 @@ const styles = StyleSheet.create({
   guideWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   hint: { color: colors.white, fontSize: 20, fontWeight: '700', marginBottom: space.md, textAlign: 'center', paddingHorizontal: space.md },
   guide: { width: '78%', height: 220, borderWidth: 3, borderColor: colors.white, borderRadius: radius.lg },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 40, alignItems: 'center' },
-  cancelBtn: { minWidth: 160, minHeight: 52, borderRadius: radius.pill, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 40, flexDirection: 'row', justifyContent: 'center', gap: space.md },
+  captureBtn: { minWidth: 140, minHeight: 52, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  cancelBtn: { minWidth: 140, minHeight: 52, borderRadius: radius.pill, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
   cancelText: { color: colors.white, fontSize: 18, fontWeight: '800' },
 });

@@ -111,7 +111,11 @@ def translate_simple(text: str, lang: str) -> str:
         return text
     try:
         lang_name = LANG_NAMES.get(lang, "English")
-        system = SIMPLE_STYLE.format(lang=lang_name) + f"\nTranslate faithfully into {lang_name}." + ' Return {"reply": str}.'
+        system = (
+            f"Translate faithfully into {lang_name} using warm, simple everyday words. "
+            "Keep every fact, medicine name, and meaning intact — do not drop or omit any sentence. "
+            'Return {"reply": str}.'
+        )
         out = groq_json(settings().groq_fast_model, system, [{"role": "user", "content": text}], schema=REPLY_SCHEMA, timeout=8)
         res = str(out.get("reply") or "").strip()
         return res or text

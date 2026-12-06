@@ -55,22 +55,51 @@ def _rapid():
 
 
 def local_ocr(image: bytes) -> Optional[str]:
-    """Free local OCR (pip only, CPU). Used when no Groq vision model is set or Groq fails."""
+    """Free local OCR (pip only, CPU). Fixes EXIF rotation and retries 90/270 if text is sparse."""
     engine = _rapid()
     if engine is None:
         return None
-    result, _ = engine(image)
-    return "\n".join(line[1] for line in (result or []))
+    import io
+    from PIL import Image, ImageOps
+
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(image)))
+    except Exception:
+        result, _ = engine(image)
+        return "\n".join(line[1] for line in (result or []))
+
+    def _run(im: Image.Image) -> str:
+        buf = io.BytesIO()
+        im.convert("RGB").save(buf, format="JPEG", quality=90)
+        res, _ = engine(buf.getvalue())
+        return "\n".join(line[1] for line in (res or []))
+
+    best = _run(img)
+    if len(best.strip()) < 15:
+        for angle in (90, 270):
+            cand = _run(img.rotate(angle, expand=True))
+            if len(cand.strip()) > len(best.strip()):
+                best = cand
+    return best
+
+
+_STRIP_SKIP = re.compile(r"\b(mfg|exp|batch|b\.no|mrp|ltd|pvt|india|store|keep|dosage|tablet|tablets|capsules|ip|bp|usp)\b", re.I)
 
 
 def extract_strip_name(text: str) -> Optional[str]:
-    """Longest line of 4+ letters containing a letter followed by a strength (5, 10, 500, mg)."""
+    """Longest line of 4+ letters containing a letter followed by a strength, or fallback to longest 4+ letter line."""
     candidates = []
+    fallback = []
     for raw in text.splitlines():
         line = raw.strip()
-        if sum(c.isalpha() for c in line) >= 4 and re.search(r"[a-zA-Z].*(?:\b(?:5|10|500)\b|\d+\s*mg\b|\d+)", line, re.I):
+        if sum(c.isalpha() for c in line) < 4:
+            continue
+        if re.search(r"[a-zA-Z].*(?:\b(?:5|10|500)\b|\d+\s*mg\b|\d+)", line, re.I):
             candidates.append(line)
-    return max(candidates, key=len) if candidates else None
+        elif not _STRIP_SKIP.search(line):
+            fallback.append(line)
+    pool = candidates or fallback
+    return max(pool, key=len) if pool else None
 
 
 @lru_cache

@@ -38,6 +38,7 @@ const en = {
   callingHospital: 'Calling City Care Hospital ambulance…',
   trustedHospital: 'Your trusted hospital · 108 if no answer',
   cancel: 'Cancel',
+  capture: 'Capture',
   imSafe: 'I am safe',
 };
 
@@ -67,6 +68,7 @@ const kn: Dict = {
   tabFamily: 'ಕುಟುಂಬ',
   tabDoctor: 'ವೈದ್ಯರು',
   cancel: 'ರದ್ದು',
+  capture: 'ಫೋಟೋ ತೆಗೆಯಿರಿ',
   imSafe: 'ನಾನು ಸುರಕ್ಷಿತ',
 };
 
@@ -94,6 +96,7 @@ const hi: Dict = {
   tabFamily: 'परिवार',
   tabDoctor: 'डॉक्टर',
   cancel: 'रद्द करें',
+  capture: 'फ़ोटो लें',
   imSafe: 'मैं सुरक्षित हूँ',
 };
 
@@ -121,6 +124,7 @@ const te: Dict = {
   tabFamily: 'కుటుంబం',
   tabDoctor: 'డాక్టర్',
   cancel: 'రద్దు',
+  capture: 'ఫోటో తీయండి',
   imSafe: 'నేను సురక్షితం',
 };
 
@@ -148,6 +152,7 @@ const ta: Dict = {
   tabFamily: 'குடும்பம்',
   tabDoctor: 'மருத்துவர்',
   cancel: 'ரத்து',
+  capture: 'படம் எடு',
   imSafe: 'நான் பாதுகாப்பாக இருக்கிறேன்',
 };
 

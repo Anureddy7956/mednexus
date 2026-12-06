@@ -1,8 +1,12 @@
 """Strip camera-result handler: deterministic matching, translated to user's language."""
 
+import logging
+
 from ..config import settings
 from ..groq_client import groq_json
 from .common import TurnIn, TurnOut, translate_simple
+
+log = logging.getLogger(__name__)
 
 USE_SCHEMA = {
     "type": "object",
@@ -24,7 +28,7 @@ def _explain_other(read_name: str) -> str:
             [{"role": "user", "content": read_name}],
             schema=USE_SCHEMA,
             timeout=6,
-            max_tokens=40,
+            max_tokens=150,
         )
         return str(out.get("use") or "unknown").strip()
     except Exception:
@@ -48,15 +52,18 @@ def run_strip_result(t: TurnIn) -> TurnOut:
             msg = f"This is your {label}. It is for the {up.part}."
         elif taken:
             msg = f"This is your {label}. You already took it today."
+        elif med and not med.purpose:
+            use = _explain_other(med.name)
+            msg = f"This is your {label}, used for {use}." if use.lower() != "unknown" else f"This is your {label}."
         else:
             msg = f"This is your {label}."
         notes.append(f"Showed strip: matched {label}")
     elif cr and cr.status == "other" and cr.read_name:
         use = _explain_other(cr.read_name)
         if use.lower() == "unknown":
-            msg = "I am not sure what this is. Please ask your family."
+            msg = f"This looks like {cr.read_name}. It is not on your list. Do not take it before asking your doctor."
         else:
-            msg = f"This is not on your list. It is usually for {use}. Do not take it before asking your doctor."
+            msg = f"This is {cr.read_name}. It is not on your list. It is usually used for {use}. Do not take it before asking your doctor."
         notes.append(f"Showed strip: not on list ({cr.read_name})")
     else:
         msg = "I am not sure what this is. Please ask your family."
@@ -66,6 +73,7 @@ def run_strip_result(t: TurnIn) -> TurnOut:
     many = bool(state.get("many")) and count < 6
     if many:
         msg = f"{msg} Show me the next one, or say stop."
+    log.info("strip_result lang=%s msg=%r", t.lang, msg)
     return TurnOut(
         reply=translate_simple(msg, t.lang),
         agent="brain",
