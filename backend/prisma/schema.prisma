@@ -135,6 +135,7 @@ model Medicine {
   id        String    @id @default(cuid())
   patientId String
   name      String
+  purpose   String?
   dose      String
   times     String[] // "HH:mm" in the patient's local time
   active    Boolean   @default(true)

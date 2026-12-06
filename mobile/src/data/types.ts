@@ -33,6 +33,7 @@ export type DoseState = 'TAKEN' | 'MISSED' | 'DUE' | 'UPCOMING';
 export interface Dose {
   medicineId: string;
   name: string;
+  purpose?: string | null;
   dose: string;
   time: string;
   clock: string;
@@ -45,6 +46,7 @@ export interface Dose {
 export interface Medicine {
   id: string;
   name: string;
+  purpose?: string | null;
   dose: string;
   times: string[];
 }

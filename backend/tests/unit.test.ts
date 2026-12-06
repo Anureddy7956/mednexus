@@ -3,6 +3,7 @@ import { phoneKey } from '../src/config/env';
 import { parseReportText } from '../src/services/reportParser';
 import { doseInstant, formatIstTime, istDayStart } from '../src/services/schedule';
 import { detectRedFlag } from '../src/services/triage';
+import { say } from '../src/services/voiceText';
 
 describe('reportParser', () => {
   it('extracts values and flags out-of-range ones', () => {
@@ -45,5 +46,14 @@ describe('phoneKey (test-team allow-list)', () => {
     expect(phoneKey('+91 97400 66913')).toBe('9740066913');
     expect(phoneKey('9740066913')).toBe('9740066913');
     expect(phoneKey('+91-9740066913')).toBe(phoneKey('919740066913'));
+  });
+});
+
+describe('voiceText', () => {
+  it('substitutes variables in Kannada and falls back to English for unknown lang', () => {
+    const kn = say('booked', 'kn', { doctor: 'Dr. Rao', day: 'ನಾಳೆ' });
+    expect(kn).toContain('Dr. Rao');
+    expect(kn).toContain('ನಾಳೆ');
+    expect(say('notBooked', 'fr')).toBe("Okay, I won't book it.");
   });
 });

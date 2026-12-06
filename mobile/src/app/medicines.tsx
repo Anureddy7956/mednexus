@@ -24,6 +24,7 @@ export default function Medicines() {
   const { patientId } = useLocalSearchParams<{ patientId?: string }>();
   const meds = useApi<Medicine[]>(`/v1/medicines${qs({ patientId })}`);
   const [name, setName] = useState('');
+  const [purpose, setPurpose] = useState('');
   const [dose, setDose] = useState('');
   const [times, setTimes] = useState<string[]>(['09:00']);
   const [error, setError] = useState<Error | null>(null);
@@ -34,8 +35,9 @@ export default function Medicines() {
     setError(null);
     try {
       if (!name.trim() || !dose.trim() || times.length === 0) throw new Error('Enter the medicine name, dose and at least one time.');
-      await api.post('/v1/medicines', { patientId, name: name.trim(), dose: dose.trim(), times });
+      await api.post('/v1/medicines', { patientId, name: name.trim(), purpose: purpose.trim() || undefined, dose: dose.trim(), times });
       setName('');
+      setPurpose('');
       setDose('');
       meds.refresh();
     } catch (e) {
@@ -69,7 +71,7 @@ export default function Medicines() {
       {meds.data?.map((m) => (
         <Card key={m.id} style={styles.row}>
           <View style={{ flex: 1 }}>
-            <Text style={type.h3}>{m.name}</Text>
+            <Text style={type.h3}>{m.name}{m.purpose ? ` (${m.purpose})` : ''}</Text>
             <Text style={type.small}>{m.dose} · {m.times.join(', ')}</Text>
           </View>
           <Pressable accessibilityLabel={`Stop ${m.name}`} onPress={() => remove(m)} hitSlop={10}>
@@ -81,6 +83,7 @@ export default function Medicines() {
       <Card style={{ gap: space.sm }}>
         <SectionLabel>Add a medicine</SectionLabel>
         <TextInput value={name} onChangeText={setName} placeholder="Name, e.g. Amlodipine" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <TextInput value={purpose} onChangeText={setPurpose} placeholder="What is it for? (BP, sugar…)" placeholderTextColor={colors.textFaint} style={styles.input} />
         <TextInput value={dose} onChangeText={setDose} placeholder="Dose, e.g. 5 mg · 1 tablet" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={type.small}>When?</Text>
         <Row style={{ flexWrap: 'wrap' }}>

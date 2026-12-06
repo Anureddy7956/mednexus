@@ -27,7 +27,7 @@ export async function todaysDoses(patientId: string, now = new Date()) {
         const log = logs.find((l) => l.medicineId === m.id && l.scheduledFor.getTime() === scheduledFor.getTime());
         const state: DoseState = log ? log.status : scheduledFor <= now ? 'DUE' : 'UPCOMING';
         return {
-          medicineId: m.id, name: m.name, dose: m.dose, time: t, clock: formatIstTime(scheduledFor),
+          medicineId: m.id, name: m.name, purpose: m.purpose, dose: m.dose, time: t, clock: formatIstTime(scheduledFor),
           part: partOfDay(t), scheduledFor: scheduledFor.toISOString(), state, takenAt: log?.takenAt ?? null,
         };
       }),
@@ -52,13 +52,16 @@ medicinesRouter.post('/medicines', async (req, res) => {
     .object({
       patientId: z.string().optional(),
       name: z.string().trim().min(1).max(100),
+      purpose: z.string().trim().max(30).optional(),
       dose: z.string().trim().min(1).max(60),
       times: z.array(hhmm).min(1).max(6),
     })
     .parse(req.body);
   const patientId = body.patientId ?? me(req).id;
   await assertAccess(me(req), patientId, 'medicines.create');
-  const med = await prisma.medicine.create({ data: { patientId, name: body.name, dose: body.dose, times: body.times } });
+  const med = await prisma.medicine.create({
+    data: { patientId, name: body.name, purpose: body.purpose || null, dose: body.dose, times: body.times },
+  });
   res.status(201).json(med);
 });
 
@@ -71,7 +74,15 @@ async function loadMed(req: Parameters<typeof me>[0], id: string, action: string
 
 medicinesRouter.patch('/medicines/:id', async (req, res) => {
   const med = await loadMed(req, String(req.params.id), 'medicines.update');
-  const body = z.object({ name: z.string().trim().min(1).max(100), dose: z.string().max(60), times: z.array(hhmm).min(1).max(6) }).partial().parse(req.body);
+  const body = z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      purpose: z.string().trim().max(30).nullable(),
+      dose: z.string().max(60),
+      times: z.array(hhmm).min(1).max(6),
+    })
+    .partial()
+    .parse(req.body);
   res.json(await prisma.medicine.update({ where: { id: med.id }, data: body }));
 });
 

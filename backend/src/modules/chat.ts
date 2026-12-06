@@ -6,6 +6,7 @@ import { me } from '../middleware/auth';
 import { aiChat, AiUnavailable, type ChatAiResult } from '../services/aiClient';
 import { scheduleFollowUp } from '../jobs/queue';
 import { detectRedFlag } from '../services/triage';
+import { say } from '../services/voiceText';
 
 export const chatRouter = Router();
 
@@ -54,7 +55,7 @@ chatRouter.post('/chat', async (req, res) => {
   if (flag) {
     // Red flags bypass the AI entirely.
     result = {
-      reply: `This may be serious (${flag}). Please get help now — press SOS to call your trusted hospital and alert your family.`,
+      reply: say('emergency', user.lang),
       severity: 'EMERGENCY',
       actions: [{ label: 'SOS now', action: 'sos' }],
       doctor_summary: [`Patient reported: "${text.slice(0, 200)}"`, `Red flag detected: ${flag}`],
