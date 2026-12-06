@@ -9,10 +9,10 @@ When you're done:
 ```
 Phone app (APK) ──HTTPS──▶ mednexus-api (Node) ──▶ mednexus-db (Postgres)
                                 │   └──────────▶ mednexus-redis (reminders)
-                                └──secret──▶ mednexus-ai-us (Python) ──▶ Gemini
+                                └──secret──▶ mednexus-ai-us (Python) ──▶ Groq
 ```
 
-You need: a GitHub account (you have one), a **Render** account, an **Expo** account, and your **Gemini API key**.
+You need: a GitHub account (you have one), a **Render** account, an **Expo** account, and your **Groq API key** (free at https://console.groq.com/keys).
 All three accounts are free.
 
 ---
@@ -35,8 +35,7 @@ git add -A && git commit -m "Deploy setup" && git push
 
    | Setting | What to enter |
    |---|---|
-   | `GEMINI_API_KEY` | your Gemini key (from https://aistudio.google.com/apikey) |
-   | `GROQ_API_KEY` | your Groq key (from https://console.groq.com/keys): voice input uses Groq Whisper, Gemini only as a fallback |
+   | `GROQ_API_KEY` | your free Groq key (from https://console.groq.com/keys) for chat and voice input |
    | `DEMO_LOGIN_PHONES` | your team's numbers, separated by commas, e.g. `+919740066913,+919845012345` |
    | `DEMO_DOCTOR_PHONES` | numbers that should act as **doctors** (they can sign in too), e.g. `+919900011122`. You can leave it empty. |
    | `AI_SERVICE_URL` | enter `https://mednexus-ai-us.onrender.com` for now (you'll check it in step 5) |
@@ -90,8 +89,7 @@ Commit the `app.json` changes that `init` and `update:configure` made (`git comm
 `cd mobile && EXPO_PUBLIC_API_URL=https://<your-api-url> npx expo start --tunnel` and they scan the QR code.
 
 **Check the AI link at any time:** open `https://<your-api-url>/health/ai`.
-`{"ai":"ok"}` means the API reaches the AI service and Google accepts the Gemini key. Otherwise the message says what's wrong.
-The AI service runs in **Oregon** because Gemini refuses requests from Render's Singapore region.
+`{"ai":"ok"}` means the API reaches the AI service and Groq accepts the key. Otherwise the message says what's wrong.
 
 ## Step 5: Shipping changes
 

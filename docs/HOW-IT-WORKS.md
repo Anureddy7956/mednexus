@@ -8,12 +8,12 @@ File paths are relative to the repository root.
 ## 1. The big picture
 
 ```
- Phone (mobile/)                    Your server
- ┌──────────────┐   HTTPS + token   ┌──────────────────┐  shared secret  ┌───────────────┐
- │ Expo app     │ ────────────────▶ │ backend/ (Node)  │ ──────────────▶ │ ai-service/   │ ──▶ Gemini
- │ screens, mic,│                   │ rules, consent,  │                 │ (Python)      │
- │ camera, SOS  │ ◀──────────────── │ database, jobs   │ ◀────────────── │ Whisper, OCR  │
- └──────────────┘                   └──────┬───────────┘                 └───────────────┘
+│  Phone (mobile/)                    Your server
+│  ┌──────────────┐   HTTPS + token   ┌──────────────────┐  shared secret  ┌───────────────┐
+│  │ Expo app     │ ────────────────▶ │ backend/ (Node)  │ ──────────────▶ │ ai-service/   │ ──▶ Groq
+│  │ screens, mic,│                   │ rules, consent,  │                 │ (Python)      │
+│  │ camera, SOS  │ ◀──────────────── │ database, jobs   │ ◀────────────── │ Whisper, OCR  │
+│  └──────────────┘                   └──────┬───────────┘                 └───────────────┘
                                            │
                                  PostgreSQL (data) · Redis (jobs) · S3 (images)
 ```
@@ -24,9 +24,9 @@ There are three programs, and each has one job:
 |---|---|---|
 | **mobile/** | Shows screens, records voice, takes photos, dials phones | Phones are untrusted: anything in the app can be read by anyone who downloads it, so it holds **no secrets and no rules**. |
 | **backend/** | Owns the data and every rule: who may see what, booking, alerts, reminders | One place to enforce consent and keep an audit trail. |
-| **ai-service/** | Talks to Gemini, transcribes speech, reads report photos | Holds the AI key. Python has the best ML libraries (Whisper, PaddleOCR). It stores nothing, so it can be scaled or swapped freely. |
+| **ai-service/** | Talks to Groq, transcribes speech, reads report photos | Holds the AI key. Python has the best ML libraries (Whisper, RapidOCR). It stores nothing, so it can be scaled or swapped freely. |
 
-**Why the phone never calls Gemini directly:** the API key would have to be inside the app, where anyone could extract it and use it on your bill. It also lets the backend strip names and phone numbers before anything reaches Google.
+**Why the phone never calls Groq directly:** the API key would have to be inside the app, where anyone could extract it and use it on your bill. It also lets the backend strip names and phone numbers before anything reaches Groq.
 
 ---
 
@@ -100,7 +100,7 @@ Every route that touches health data calls `assertAccess(viewer, patientId, acti
 *Voice, step by step:*
 1. Tap the mic → `useVoiceInput().start()` (`mobile/src/services/speech.ts`) asks for microphone permission and records with **expo-audio**.
 2. Tap again → recording stops and the file is uploaded to `POST /v1/stt`.
-3. Backend → AI service `/v1/stt` → **Whisper** if installed, otherwise **Gemini** transcribes the speech (Kannada, Hindi, Telugu, Tamil or English).
+3. Backend → AI service `/v1/stt` → local **Whisper** if installed, otherwise **Groq Whisper** transcribes the speech (Kannada, Hindi, Telugu, Tamil or English).
 4. The transcript is sent as a chat message (section 6).
 5. The reply is shown **and read aloud** with **expo-speech**, which runs on the phone in the chosen language.
 6. If the reply is an emergency, the SOS screen opens automatically.
@@ -109,7 +109,7 @@ Every route that touches health data calls `assertAccess(viewer, patientId, acti
 
 **Why:**
 - *Tap-to-start, tap-to-stop* rather than hold-to-talk: elderly hands struggle to hold a button while speaking.
-- *Speech-to-text on the server, text-to-speech on the phone:* good recognition in Indian languages needs big models (Whisper/Gemini), while reading aloud is built into every phone, is instant, and works offline.
+- *Speech-to-text on the server, text-to-speech on the phone:* good recognition in Indian languages needs big models (Groq Whisper), while reading aloud is built into every phone, is instant, and works offline.
 - *Big targets* (150 pt mic, 130 pt tiles, at least 48 pt buttons) follow accessibility guidelines for low vision and tremor.
 
 ---
@@ -122,9 +122,9 @@ Every route that touches health data calls `assertAccess(viewer, patientId, acti
 1. The user's message is saved.
 2. **Red-flag check first** (`backend/src/services/triage.ts`). Patterns for chest pain, breathing trouble, fainting, stroke signs, heavy bleeding, seizures and self-harm, written in all five languages. On a match it answers *EMERGENCY + SOS button* **without calling the AI**, and creates a **CRITICAL** item on the doctor's dashboard.
 3. Otherwise it builds a **de-identified context** (`patientContext()`): age, conditions, allergies, medicines, recent abnormal lab values and next appointment. **No name, phone or address.**
-4. It sends the last 12 messages, the context and the language to the AI service. Gemini must return **structured JSON**: `reply, severity, actions, doctor_summary, suggestion, risk`. That is enforced by a schema (`ai-service/app/llm.py`), so the backend never parses free text.
+4. It sends the last 12 messages, the context and the language to the AI service. Groq must return **structured JSON**: `reply, severity, actions, doctor_summary, suggestion, risk`. That is enforced by a schema (`ai-service/app/groq_chat.py`), so the backend never parses free text.
 5. The system prompt (`ai-service/app/prompts.py`) forbids diagnosing or changing doses, asks for short, plain, speakable sentences in the user's language, and requires escalation for danger signs. As a second safety net, the AI service adds an SOS button to any EMERGENCY reply that is missing one.
-6. If Gemini flags something for the doctor, an `AiSuggestion` (a draft) is created (section 10).
+6. If Groq flags something for the doctor, an `AiSuggestion` (a draft) is created (section 10).
 7. If the AI is unavailable, the reply says so honestly and offers **Book doctor**. It never makes up an answer.
 
 **Buttons:** **Book** → `POST /v1/appointments` (section 8). **Remind** → `POST /v1/chat/remind`, which schedules a **delayed job** in Redis that sends a reminder in 2 days. **SOS** → SOS screen.
@@ -133,7 +133,7 @@ Every route that touches health data calls `assertAccess(viewer, patientId, acti
 - *Red flags before AI:* a model can be slow, overloaded (this really happened during testing, as Google returned "high demand") or wrong. An emergency must not depend on it.
 - *Offline red flags too:* `mobile/src/services/chat.ts` runs the same patterns on the phone, so "chest pain" with no internet still shows SOS.
 - *Structured JSON:* the app needs reliable fields (severity colour, buttons), not prose it has to guess at.
-- *Main + fallback model* (`GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`): if one model is overloaded, the other is tried.
+- *Chat + fast model* (`GROQ_CHAT_MODEL`, `GROQ_FAST_MODEL`): Groq's free tier handles chat and routing cleanly.
 
 ---
 
@@ -168,7 +168,7 @@ The chart is a small SVG drawn by `mobile/src/components/TrendChart.tsx`.
 **How** (`backend/src/modules/reports.ts`):
 1. The photo is uploaded (`multipart/form-data`, at most 10 MB, images only) and stored by `backend/src/services/storage.ts`: a **private S3 bucket with encryption** in production, `backend/uploads/` in development.
 2. What happens next depends on the mode:
-   - **Report** → the AI service reads the text (`/v1/ocr`: **PaddleOCR** if enabled, otherwise Gemini vision, told to *transcribe only, never interpret*) → `parseReportText()` (`backend/src/services/reportParser.ts`) finds known tests (cholesterol, LDL, HDL, triglycerides, glucose, HbA1c, haemoglobin, creatinine, TSH) and compares each to a **reference range** → values are saved, abnormal ones are flagged, sugar/HbA1c/LDL also become trend points, and abnormal results create a **doctor draft**.
+   - **Report** → the AI service reads the text (`/v1/ocr`: Groq vision if configured, otherwise **RapidOCR**, told to *transcribe only, never interpret*) → `parseReportText()` (`backend/src/services/reportParser.ts`) finds known tests (cholesterol, LDL, HDL, triglycerides, glucose, HbA1c, haemoglobin, creatinine, TSH) and compares each to a **reference range** → values are saved, abnormal ones are flagged, sugar/HbA1c/LDL also become trend points, and abnormal results create a **doctor draft**.
    - **Strip** → the text is read, then **matched against the patient's own medicine list**: "Yes, this is your Amlodipine…" or "This does not match your medicines, ask your doctor."
    - **X-ray / Symptom** → stored and sent to the doctor **without any AI interpretation**.
 3. The result is read aloud.
@@ -186,7 +186,7 @@ The chart is a small SVG drawn by `mobile/src/components/TrendChart.tsx`.
 **What the doctor sees:** patients sorted **Critical → Moderate → Low**. Each item shows an AI summary (bullet points), "AI suggests: …", and **Approve / Edit / Reject** buttons.
 
 **How** (`backend/src/modules/doctor.ts`):
-- Drafts (`AiSuggestion`) come from three places: chat (Gemini's `doctor_summary`), reports (abnormal values or images), and SOS (always CRITICAL).
+- Drafts (`AiSuggestion`) come from three places: chat (Groq's `doctor_summary`), reports (abnormal values or images), and SOS (always CRITICAL).
 - `GET /v1/doctor/patients` returns only patients who **chose this doctor**, with their pending drafts.
 - **Approve** (optionally with the doctor's own wording through Edit) → the patient **and** their consenting family get a "Dr. Rao's advice" notification with **the doctor's text**, and the linked report is marked reviewed. **Reject** → nothing is sent.
 
@@ -295,4 +295,3 @@ Every alert goes through `notify()` (`backend/src/services/notify.ts`):
 | SMS to emergency contacts without the app | An SMS provider (e.g. MSG91/Twilio) in `sos.ts` |
 | Pharmacy, ASHA worker, admin web dashboard | Shown at the bottom of the design; not built |
 | Time zones outside India | Medicine times assume IST |
-| Gemini availability | During testing Google returned "high demand" for every model; the app falls back honestly. A paid tier or retry/backoff improves this. |

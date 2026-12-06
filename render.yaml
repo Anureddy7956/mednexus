@@ -52,9 +52,8 @@ services:
       - key: RUN_WORKER # medicine reminders run inside the API (free plan has no background workers)
         value: "true"
 
-  # Python AI service: Gemini chat, report OCR, speech-to-text. Only the API calls it (shared secret).
-  # Runs in Oregon (US): the Gemini API refuses requests from Render's Singapore region
-  # ("User location is not supported for the API use").
+  # Python AI service: Groq chat, OCR, speech-to-text. Only the API calls it (shared secret).
+  # Runs in Oregon.
   - type: web
     name: mednexus-ai-us
     runtime: python
@@ -67,20 +66,16 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-3.8-flash
-      - key: GEMINI_FALLBACK_MODEL
-        value: gemini-3.5-flash
-      - key: GEMINI_THINKING_LEVEL
-        value: LOW
-      - key: GROQ_API_KEY # speech-to-text (Groq Whisper); free key at https://console.groq.com/keys
+      - key: GROQ_API_KEY # free key at https://console.groq.com/keys
         sync: false
       - key: GROQ_STT_MODEL
         value: whisper-large-v3
-      - key: GROQ_CHAT_MODEL # chat replies; Gemini is the fallback
+      - key: GROQ_CHAT_MODEL
         value: openai/gpt-oss-120b
+      - key: GROQ_FAST_MODEL
+        value: openai/gpt-oss-20b
+      - key: GROQ_VISION_MODEL
+        sync: false
       - key: INTERNAL_SECRET
         generateValue: true
 

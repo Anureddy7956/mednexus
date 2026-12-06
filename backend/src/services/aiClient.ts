@@ -1,8 +1,8 @@
 import { env } from '../config/env';
 
 /**
- * Client for the Python AI service (Gemini, OCR, Whisper).
- * The Gemini key lives ONLY in the AI service; this backend authenticates to it
+ * Client for the Python AI service (Groq chat, OCR, Whisper).
+ * The Groq key lives ONLY in the AI service; this backend authenticates to it
  * with a shared secret, and the mobile app never talks to it directly.
  */
 export class AiUnavailable extends Error {}
@@ -73,12 +73,12 @@ export function keepAiAwake(intervalMs = 10 * 60 * 1000) {
 }
 
 /** Diagnostics for /health/ai: reaches the AI service with the shared secret. Never returns secrets. */
-export async function aiStatus(): Promise<{ ok: boolean; detail: string; gemini?: unknown }> {
+export async function aiStatus(): Promise<{ ok: boolean; detail: string; groq?: unknown }> {
   try {
-    const r = await call<{ ok: boolean; gemini?: unknown }>('/v1/ping', { method: 'GET' }, 70000);
-    const g = r.gemini;
-    const geminiOk = g === undefined || (typeof g === 'object' && g !== null && Object.values(g).every((v) => v === 'ok'));
-    return { ok: geminiOk, detail: geminiOk ? 'connected' : 'connected, but Gemini is not accepting requests', gemini: g };
+    const r = await call<{ ok: boolean; groq?: unknown }>('/v1/ping', { method: 'GET' }, 70000);
+    const g = r.groq;
+    const groqOk = g === undefined || (typeof g === 'object' && g !== null && Object.values(g).every((v) => v === 'ok'));
+    return { ok: groqOk, detail: groqOk ? 'connected' : 'connected, but Groq is not accepting requests', groq: g };
   } catch (e) {
     return { ok: false, detail: (e as Error).message };
   }

@@ -15,7 +15,7 @@ export const stopSpeaking = () => Speech.stop();
 
 /**
  * Speech-to-text: record on the phone, send the audio to the backend,
- * which forwards it to Whisper (or Gemini) in the AI service.
+ * which forwards it to Whisper in the AI service.
  * Press once to start, press again to stop and transcribe.
  */
 export function useVoiceInput() {

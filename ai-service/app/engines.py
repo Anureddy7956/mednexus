@@ -1,11 +1,7 @@
-"""Optional local engines from the spec: PaddleOCR and Whisper.
+"""OCR and optional local speech engines (RapidOCR + faster-whisper, free)."""
 
-They are heavy (hundreds of MB) and need no API key, so they are opt-in.
-When they are not installed, OCR and speech fall back to Gemini.
-"""
-
-import io
 import logging
+import re
 import tempfile
 from functools import lru_cache
 from typing import Optional
@@ -15,33 +11,66 @@ from .config import settings
 log = logging.getLogger(__name__)
 
 
+def groq_vision_ocr(image: bytes, mime: str, kind: str) -> Optional[dict]:
+    """Returns {"text","title","strip_name"} using GROQ_VISION_MODEL, or None if no model is set."""
+    model = settings().groq_vision_model
+    if not model:
+        return None
+    import base64
+    from .groq_client import groq_json
+    from .prompts import OCR_SYSTEM
+
+    url = f"data:{mime};base64,{base64.b64encode(image).decode()}"
+    out = groq_json(
+        model,
+        OCR_SYSTEM + '\nReturn JSON: {"text": str, "title": str, "strip_name": str|null}',
+        [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": f"Document type hint: {kind}"},
+                    {"type": "image_url", "image_url": {"url": url}},
+                ],
+            }
+        ],
+        schema=None,
+        timeout=25,
+    )
+    return {
+        "text": str(out.get("text") or ""),
+        "title": str(out.get("title") or ""),
+        "strip_name": out.get("strip_name") or None,
+    }
+
+
 @lru_cache
-def _paddle():
-    if not settings().use_paddleocr:
-        return None
+def _rapid():
     try:
-        from paddleocr import PaddleOCR  # type: ignore
+        from rapidocr_onnxruntime import RapidOCR  # type: ignore
 
-        return PaddleOCR(use_angle_cls=True, lang="en")
-    except Exception as e:  # not installed / failed to load
-        log.warning("PaddleOCR unavailable: %s", e)
+        return RapidOCR()
+    except Exception as e:
+        log.warning("RapidOCR unavailable: %s", e)
         return None
 
 
-def paddle_ocr(image: bytes) -> Optional[str]:
-    engine = _paddle()
+def local_ocr(image: bytes) -> Optional[str]:
+    """Free local OCR (pip only, CPU). Used when no Groq vision model is set or Groq fails."""
+    engine = _rapid()
     if engine is None:
         return None
-    import numpy as np  # type: ignore
-    from PIL import Image  # type: ignore
+    result, _ = engine(image)
+    return "\n".join(line[1] for line in (result or []))
 
-    img = np.array(Image.open(io.BytesIO(image)).convert("RGB"))
-    result = engine.ocr(img)
-    lines = []
-    for page in result or []:
-        for item in page or []:
-            lines.append(item[1][0])
-    return "\n".join(lines)
+
+def extract_strip_name(text: str) -> Optional[str]:
+    """Longest line of 4+ letters containing a letter followed by a strength (5, 10, 500, mg)."""
+    candidates = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if sum(c.isalpha() for c in line) >= 4 and re.search(r"[a-zA-Z].*(?:\b(?:5|10|500)\b|\d+\s*mg\b|\d+)", line, re.I):
+            candidates.append(line)
+    return max(candidates, key=len) if candidates else None
 
 
 @lru_cache
@@ -51,7 +80,7 @@ def _whisper():
 
         return WhisperModel(settings().whisper_model, device="auto", compute_type="int8")
     except Exception as e:
-        log.info("faster-whisper unavailable, using Gemini for speech: %s", e)
+        log.info("faster-whisper unavailable, using Groq for speech: %s", e)
         return None
 
 

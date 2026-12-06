@@ -5,7 +5,7 @@ AI orchestration of multiple healthcare apps in a single application: one app fo
 ```
 mobile/       Expo (React Native + TypeScript) app
 backend/      Node.js + Express + Prisma + PostgreSQL API, BullMQ jobs
-ai-service/   Python FastAPI: Gemini (chat, report reading), Whisper / PaddleOCR (optional)
+ai-service/   Python FastAPI: Groq (chat, speech), RapidOCR / faster-whisper (optional)
 docs/         How every feature works and why → docs/HOW-IT-WORKS.md
 ```
 
@@ -28,7 +28,7 @@ npm run dev
 # 3. AI service (port 8000) — new terminal
 cd ai-service
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-# put your key in ai-service/.env → GEMINI_API_KEY=...
+# put your free key in ai-service/.env → GROQ_API_KEY=... (from https://console.groq.com/keys)
 .venv/bin/uvicorn app.main:app --port 8000
 
 # 4. Mobile app — new terminal
