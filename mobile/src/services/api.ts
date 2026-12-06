@@ -53,7 +53,7 @@ async function handle<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-async function send<T>(method: string, path: string, body?: unknown, timeoutMs = 20000): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown, timeoutMs = 60000): Promise<T> {
   if (!API_URL) throw new ApiError('Server address not set. Add EXPO_PUBLIC_API_URL to mobile/.env', 0, 'config');
   try {
     const res = await fetch(`${API_URL}${path}`, {

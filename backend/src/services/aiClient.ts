@@ -10,7 +10,7 @@ export class AiUnavailable extends Error {}
 // Tolerate a trailing slash in the configured URL ("https://x.onrender.com/").
 const AI_BASE = env.AI_SERVICE_URL.trim().replace(/\/+$/, '');
 
-async function call<T>(path: string, init: RequestInit, timeoutMs = 30000): Promise<T> {
+async function call<T>(path: string, init: RequestInit, timeoutMs = 60000): Promise<T> {
   if (!AI_BASE) throw new AiUnavailable('AI service not configured');
   const res = await fetch(`${AI_BASE}${path}`, {
     ...init,

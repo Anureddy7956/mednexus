@@ -2,6 +2,7 @@
 
 import logging
 import string
+import time
 from typing import Optional
 
 import httpx
@@ -42,16 +43,22 @@ def groq_transcribe(audio: bytes, content_type: Optional[str], lang: str) -> str
     data = {"model": s.groq_stt_model, "response_format": "json", "temperature": "0", "prompt": STT_HINT}
     if lang in GROQ_LANG:
         data["language"] = GROQ_LANG[lang]
-    try:
-        r = httpx.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {key}"},
-            data=data,
-            files={"file": (f"voice.{ext}", audio, base or "audio/mp4")},
-            timeout=30,
-        )
-    except httpx.HTTPError as e:
-        raise GroqError(f"Groq unreachable: {e}") from e
+    def _post(model: str) -> httpx.Response:
+        try:
+            return httpx.post(
+                GROQ_URL,
+                headers={"Authorization": f"Bearer {key}"},
+                data={**data, "model": model},
+                files={"file": (f"voice.{ext}", audio, base or "audio/mp4")},
+                timeout=30,
+            )
+        except httpx.HTTPError as e:
+            raise GroqError(f"Groq unreachable: {e}") from e
+
+    r = _post(s.groq_stt_model)
+    if r.status_code == 429:
+        time.sleep(2.0)
+        r = _post("whisper-large-v3-turbo")
     if r.status_code != 200:
         raise GroqError(f"Groq {r.status_code}: {r.text[:300]}")
     text = (r.json().get("text") or "").strip()
