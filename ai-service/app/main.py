@@ -11,6 +11,8 @@ from typing import Literal
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from .agents.common import TurnIn, TurnOut
+from .agents.orchestrator import run_turn
 from .config import settings
 from .engines import extract_strip_name, groq_vision_ocr, local_ocr, whisper_transcribe
 from .groq_chat import groq_chat
@@ -63,6 +65,17 @@ def ping():
     s = settings()
     configured = [m for m in (s.groq_chat_model, s.groq_fast_model, s.groq_stt_model, s.groq_vision_model) if m]
     return {"ok": True, "groq": {m: ("ok" if m in available else "missing") for m in configured}}
+
+
+@app.post("/v1/turn", response_model=TurnOut, dependencies=[Depends(internal_only)])
+def turn(body: TurnIn):
+    try:
+        return run_turn(body)
+    except NotConfigured as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except GroqError as e:
+        log.warning("groq turn failed: %s", e)
+        raise HTTPException(status_code=502, detail="model error")
 
 
 @app.post("/v1/chat", response_model=ChatResult, dependencies=[Depends(internal_only)])

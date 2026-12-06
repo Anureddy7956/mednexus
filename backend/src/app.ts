@@ -18,6 +18,7 @@ import { medicinesRouter } from './modules/medicines';
 import { meRouter } from './modules/me';
 import { reportsRouter } from './modules/reports';
 import { sosRouter } from './modules/sos';
+import { voiceRouter } from './modules/voice';
 
 export function createApp() {
   const app = express();
@@ -51,7 +52,7 @@ export function createApp() {
 
   const api = Router();
   api.use(authenticate);
-  for (const r of [meRouter, medicinesRouter, appointmentsRouter, chatRouter, reportsRouter, familyRouter, doctorRouter, sosRouter, lockerRouter, dashboardRouter]) {
+  for (const r of [meRouter, medicinesRouter, appointmentsRouter, chatRouter, voiceRouter, reportsRouter, familyRouter, doctorRouter, sosRouter, lockerRouter, dashboardRouter]) {
     api.use(r);
   }
   app.use('/v1', api);

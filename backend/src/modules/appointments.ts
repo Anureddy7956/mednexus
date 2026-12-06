@@ -47,19 +47,24 @@ appointmentsRouter.get('/appointments', async (req, res) => {
 });
 
 /** Book with the patient's own family doctor at the next free slot (or a requested day). */
+export async function bookWithFamilyDoctor(patientId: string, reason?: string, after?: Date) {
+  const patient = await prisma.user.findUniqueOrThrow({ where: { id: patientId } });
+  if (!patient.familyDoctorId) throw badRequest('Choose a family doctor first');
+
+  const { startsAt, token } = await nextFreeSlot(patient.familyDoctorId, after ?? new Date());
+  const appt = await prisma.appointment.create({
+    data: { patientId, doctorId: patient.familyDoctorId, startsAt, token, reason },
+    include: withDoctor,
+  });
+  await notify([patient.familyDoctorId], 'appointment', 'New appointment', `${patient.name} · token #${token}`, { appointmentId: appt.id });
+  return appt;
+}
+
 appointmentsRouter.post('/appointments', async (req, res) => {
   const body = z.object({ patientId: z.string().optional(), after: z.coerce.date().optional(), reason: z.string().max(300).optional() }).parse(req.body);
   const patientId = body.patientId ?? me(req).id;
   await assertAccess(me(req), patientId, 'appointments.create');
-  const patient = await prisma.user.findUniqueOrThrow({ where: { id: patientId } });
-  if (!patient.familyDoctorId) throw badRequest('Choose a family doctor first');
-
-  const { startsAt, token } = await nextFreeSlot(patient.familyDoctorId, body.after ?? new Date());
-  const appt = await prisma.appointment.create({
-    data: { patientId, doctorId: patient.familyDoctorId, startsAt, token, reason: body.reason },
-    include: withDoctor,
-  });
-  await notify([patient.familyDoctorId], 'appointment', 'New appointment', `${patient.name} · token #${token}`, { appointmentId: appt.id });
+  const appt = await bookWithFamilyDoctor(patientId, body.reason, body.after);
   res.status(201).json(appt);
 });
 

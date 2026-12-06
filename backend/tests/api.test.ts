@@ -152,3 +152,62 @@ describe('sos', () => {
     expect(notes.body[0].body).toContain('maps.google.com');
   });
 });
+
+describe('voice turn', () => {
+  it('red-flag text in Kannada returns Kannada emergency without calling AI', async () => {
+    const t = await login('+919100000090');
+    await request(app).patch('/v1/me').set(auth(t)).send({ lang: 'kn' });
+    const r = await request(app).post('/v1/voice/turn').set(auth(t)).send({ text: 'ಎದೆ ನೋವು' });
+    expect(r.status).toBe(200);
+    expect(r.body.openSos).toBe(true);
+    expect(r.body.severity).toBe('EMERGENCY');
+    expect(r.body.reply).toContain('ಆಸ್ಪತ್ರೆಗೆ');
+  });
+
+  it('pending book + Kannada yes creates an appointment and names the doctor', async () => {
+    const t = await login('+919100000091');
+    await request(app).patch('/v1/me').set(auth(t)).send({ familyDoctorId: doctorId, lang: 'kn' });
+    const meRes = await request(app).get('/v1/me').set(auth(t));
+    await prisma.voiceSession.upsert({
+      where: { userId: meRes.body.id },
+      create: { userId: meRes.body.id, pending: { action: 'book', reason: 'knee pain' } },
+      update: { pending: { action: 'book', reason: 'knee pain' } },
+    });
+    const r = await request(app).post('/v1/voice/turn').set(auth(t)).send({ text: 'ಹೌದು' });
+    expect(r.status).toBe(200);
+    expect(r.body.reply).toContain('Dr. Test');
+    const appts = await request(app).get('/v1/appointments').set(auth(t));
+    expect(appts.body.length).toBe(1);
+  });
+
+  it('pending book + Kannada no does not create an appointment', async () => {
+    const t = await login('+919100000092');
+    await request(app).patch('/v1/me').set(auth(t)).send({ familyDoctorId: doctorId, lang: 'kn' });
+    const meRes = await request(app).get('/v1/me').set(auth(t));
+    await prisma.voiceSession.upsert({
+      where: { userId: meRes.body.id },
+      create: { userId: meRes.body.id, pending: { action: 'book', reason: 'knee pain' } },
+      update: { pending: { action: 'book', reason: 'knee pain' } },
+    });
+    const r = await request(app).post('/v1/voice/turn').set(auth(t)).send({ text: 'ಬೇಡ' });
+    expect(r.status).toBe(200);
+    const appts = await request(app).get('/v1/appointments').set(auth(t));
+    expect(appts.body.length).toBe(0);
+  });
+
+  it('resets a session older than 15 minutes and returns aiDown when AI is unset', async () => {
+    const t = await login('+919100000093');
+    const meRes = await request(app).get('/v1/me').set(auth(t));
+    await prisma.$executeRaw`
+      INSERT INTO "VoiceSession" ("userId", "agent", "state", "pending", "updatedAt")
+      VALUES (${meRes.body.id}, 'symptom', '{"asked":2}'::jsonb, '{"action":"book"}'::jsonb, NOW() - INTERVAL '20 minutes')
+      ON CONFLICT ("userId") DO UPDATE SET "agent" = 'symptom', "updatedAt" = NOW() - INTERVAL '20 minutes'
+    `;
+    const r = await request(app).post('/v1/voice/turn').set(auth(t)).send({ text: 'hello' });
+    expect(r.status).toBe(200);
+    expect(r.body.reply).toContain('cannot answer right now');
+    const sess = await prisma.voiceSession.findUniqueOrThrow({ where: { userId: meRes.body.id } });
+    expect(sess.agent).toBeNull();
+    expect(sess.pending).toBeNull();
+  });
+});

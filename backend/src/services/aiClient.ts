@@ -35,6 +35,39 @@ export interface ChatAiResult {
   risk: 'CRITICAL' | 'MODERATE' | 'LOW' | null;
 }
 
+export interface TurnAiResult {
+  reply: string;
+  agent: string | null;
+  state: Record<string, unknown>;
+  severity: 'NOT_SERIOUS' | 'SEE_DOCTOR' | 'EMERGENCY' | null;
+  confidence: number;
+  camera: 'STRIP' | 'REPORT' | 'SYMPTOM' | null;
+  confirm: { action: 'book' | 'remind'; reason?: string } | null;
+  end_conversation: boolean;
+  doctor_summary: string[];
+  suggestion: string | null;
+  risk: 'CRITICAL' | 'MODERATE' | 'LOW' | null;
+}
+
+export const aiTurn = (body: {
+  lang: string;
+  mode: 'simple' | 'smart';
+  input: string;
+  history: { role: 'user' | 'assistant'; text: string }[];
+  patient_context: string;
+  medicines: { id: string; name: string; purpose?: string | null; dose: string; times: string[] }[];
+  today: { medicine_id: string; name: string; purpose?: string | null; part: string; state: string }[];
+  agent: string | null;
+  state: Record<string, unknown>;
+  camera_result?: {
+    kind: 'STRIP' | 'REPORT' | 'SYMPTOM';
+    status: 'match' | 'other' | 'unsure' | 'saved';
+    medicine_id?: string;
+    read_name?: string;
+    report_title?: string;
+  };
+}) => call<TurnAiResult>('/v1/turn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 25000);
+
 // 50 s: under the phone's 60 s limit, so the user always gets a reply (or the honest fallback).
 export const aiChat = (body: {
   lang: string;

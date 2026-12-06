@@ -14,9 +14,12 @@ export const chatRouter = Router();
  * Minimal, de-identified context for the model: no name, phone or address.
  * Only what helps answer safely (conditions, allergies, medicines, recent abnormal values).
  */
-async function patientContext(userId: string): Promise<string> {
+export async function patientContext(userId: string): Promise<string> {
   const [u, meds, values, appt] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { dateOfBirth: true, conditions: true, allergies: true } }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { dateOfBirth: true, conditions: true, allergies: true, familyDoctor: { select: { name: true } } },
+    }),
     prisma.medicine.findMany({ where: { patientId: userId, active: true }, select: { name: true, dose: true, times: true } }),
     prisma.reportValue.findMany({
       where: { abnormal: true, report: { patientId: userId } },
@@ -29,6 +32,7 @@ async function patientContext(userId: string): Promise<string> {
   const age = u.dateOfBirth ? Math.floor((Date.now() - u.dateOfBirth.getTime()) / 31557600000) : null;
   return [
     age ? `Age: ${age}` : null,
+    u.familyDoctor ? `Family doctor: ${u.familyDoctor.name}` : null,
     u.conditions.length ? `Known conditions: ${u.conditions.join(', ')}` : null,
     u.allergies.length ? `Allergies: ${u.allergies.join(', ')}` : null,
     meds.length ? `Medicines: ${meds.map((m) => `${m.name} ${m.dose} at ${m.times.join('/')}`).join('; ')}` : null,

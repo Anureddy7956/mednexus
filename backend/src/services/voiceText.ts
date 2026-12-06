@@ -77,3 +77,33 @@ export function formatDay(date: Date, lang: string, now = new Date()): string {
   if (diffDays === 1) return TOMORROW[l];
   return new Intl.DateTimeFormat(`${l}-IN`, { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(date);
 }
+
+const YES_PHRASES = [
+  'yes', 'yeah', 'yep', 'sure', 'ok', 'okay', 'do it', 'book it', 'haan', 'haa', 'han', 'ji',
+  'howdu', 'houdu', 'avunu', 'aama', 'aamaa', 'हाँ', 'हां', 'जी', 'ठीक है', 'कर दो',
+  'ಹೌದು', 'ಹಾ', 'ಸರಿ', 'ಮಾಡಿ', 'అవును', 'సరే', 'చేయండి', 'ఆ', 'ஆமா', 'ஆமாம்', 'சரி', 'செய்யுங்கள்',
+];
+const NO_PHRASES = [
+  'no', 'nope', "don't", 'dont', 'not now', 'nahi', 'nahin', 'beda', 'illa', 'vaddu', 'ledu',
+  'vendam', 'illai', 'नहीं', 'मत', 'ना', 'ಬೇಡ', 'ಇಲ್ಲ', 'వద్దు', 'లేదు', 'వేண்டாம்', 'இல்லை',
+];
+
+function cleanVoice(text: string): string {
+  return text.toLowerCase().replace(/[.,!?;:'"()[\]{}।]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function matchesAny(cleaned: string, phrases: string[]): boolean {
+  if (!cleaned) return false;
+  const padded = ` ${cleaned} `;
+  return phrases.some((p) => padded.includes(` ${p.replace(/'/g, '')} `) || padded.includes(` ${p} `));
+}
+
+export function isNo(text: string): boolean {
+  return matchesAny(cleanVoice(text), NO_PHRASES);
+}
+
+export function isYes(text: string): boolean {
+  const c = cleanVoice(text);
+  if (matchesAny(c, NO_PHRASES)) return false;
+  return matchesAny(c, YES_PHRASES);
+}

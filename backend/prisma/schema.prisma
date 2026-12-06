@@ -105,6 +105,7 @@ model User {
   notifications      Notification[]
   shareTokens        ShareToken[]
   deviceTokens       DeviceToken[]
+  voiceSession       VoiceSession?
 }
 
 /// Caregiver (son/daughter) may view a patient's data only after the patient ACCEPTS.
@@ -306,4 +307,14 @@ model StoredFile {
   mime      String
   data      Bytes
   createdAt DateTime @default(now())
+}
+
+/// One live voice conversation per user. Expires after 15 minutes without a turn.
+model VoiceSession {
+  userId    String   @id
+  agent     String?  // "symptom" | "medicine" | "report" | "booking" | "general" | null
+  state     Json     @default("{}")
+  pending   Json?    // { action: "book" | "remind", reason?: string } waiting for a spoken yes/no
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
