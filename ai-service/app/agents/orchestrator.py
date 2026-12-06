@@ -39,6 +39,10 @@ def run_turn(t: TurnIn) -> TurnOut:
     if t.mode == "simple":
         out.reply = simplify(out.reply, t.lang)
 
+    if out.tail:
+        out.reply = f"{out.reply.rstrip()} {out.tail.strip()}".strip()
+        out.tail = None
+
     # Safety in code: uncertain moves up, never down.
     if out.severity == "SEE_DOCTOR" and out.confidence < 0.6:
         out.severity = "EMERGENCY"

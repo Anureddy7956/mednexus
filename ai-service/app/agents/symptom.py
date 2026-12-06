@@ -65,8 +65,13 @@ SYMPTOM_SCHEMA = {
 }
 
 
+def _punct(text: str) -> str:
+    s = text.strip()
+    return s if not s or s[-1] in ".?!।" else f"{s}."
+
+
 def _filter_first_aid(steps: list[str], lang: str) -> list[str]:
-    clean = [s.strip() for s in steps if s.strip() and not any(w in s.lower() for w in DRUG_WORDS)]
+    clean = [_punct(s) for s in steps if s.strip() and not any(w in s.lower() for w in DRUG_WORDS)]
     if clean:
         return clean
     return [translate_simple("Rest well.", lang), translate_simple("Drink plenty of water.", lang)]
@@ -126,6 +131,7 @@ new_topic: true if the LATEST message is about a different health problem than "
 facts: short facts learned so far (e.g. "fever since morning", "fell yesterday").
 doctor_summary: 1-4 short English bullets for the family doctor (facts only, no diagnosis).
 Never diagnose a disease and never prescribe.
+Always speak directly to the patient as 'you', never 'they' or 'the patient' (except in doctor_summary).
 
 Patient context: {t.patient_context or "None"}
 Patient's own medicines (by purpose): {meds}
@@ -192,13 +198,15 @@ questions_left: {max(0, 2 - questions_asked)}"""
 
     severity = out.get("severity") or "SEE_DOCTOR"
     confirm = None
+    tail = None
     if severity == "SEE_DOCTOR":
         confirm = {"action": "book", "reason": complaint}
         doc = doctor_name(t.patient_context) or "your family doctor"
-        parts.append(translate_simple(f"Shall I book {doc}?", t.lang))
+        tail = translate_simple(f"Shall I book {doc}?", t.lang)
 
     return TurnOut(
-        reply=" ".join(p for p in parts if p),
+        reply=" ".join(_punct(p) for p in parts if p),
+        tail=tail,
         agent=None,
         state={},
         severity=severity,

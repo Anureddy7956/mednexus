@@ -10,7 +10,8 @@ def run_booking(t: TurnIn) -> TurnOut:
         return TurnOut(reply=translate_simple(msg, t.lang), agent=None, state={})
     msg = f"Shall I book {doc} for you?"
     return TurnOut(
-        reply=translate_simple(msg, t.lang),
+        reply="",
+        tail=translate_simple(msg, t.lang),
         agent=None,
         state={},
         confirm={"action": "book", "reason": t.input[:200]},

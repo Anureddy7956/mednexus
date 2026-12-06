@@ -47,9 +47,10 @@ def _explain_other(read_name: str) -> str:
 
 
 def run_medicine_advice(t: TurnIn) -> TurnOut:
-    msg = "I cannot suggest a new medicine. If your doctor already gave you one for this, take it the way your doctor said. Shall I book your doctor?"
+    msg = "I cannot suggest a new medicine. If your doctor already gave you one for this, take it the way your doctor said."
     return TurnOut(
         reply=translate_simple(msg, t.lang),
+        tail=translate_simple("Shall I book your doctor?", t.lang),
         agent=None,
         state={},
         confirm={"action": "book", "reason": t.input[:200]},

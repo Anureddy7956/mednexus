@@ -58,6 +58,7 @@ class TurnIn(BaseModel):
 
 class TurnOut(BaseModel):
     reply: str
+    tail: Optional[str] = None
     agent: Optional[str] = None
     state: dict = Field(default_factory=dict)
     severity: Optional[Literal["NOT_SERIOUS", "SEE_DOCTOR", "EMERGENCY"]] = None

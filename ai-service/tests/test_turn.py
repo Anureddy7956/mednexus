@@ -221,3 +221,38 @@ def test_medicine_unsure_never_says_yes():
     low = r.json()["reply"].lower()
     assert "yes" not in low
     assert "this is your" not in low
+
+
+def test_booking_tail_survives_simplify_and_long_first_aid(monkeypatch):
+    monkeypatch.setattr(orch_mod, "route", lambda _x: "symptom")
+    monkeypatch.setattr(orch_mod, "simplify", lambda _r, _l: "Yes, book Dr. Rao.")
+    monkeypatch.setattr(
+        symptom_mod,
+        "groq_json",
+        lambda *_a, **_kw: _sym_out(
+            severity="SEE_DOCTOR",
+            first_aid=[
+                "Rest your knee on a soft pillow today.",
+                "Put a cool wet cloth on the swelling gently.",
+                "Do not massage or press the painful joint.",
+                "Drink plenty of clean water through the day.",
+                "Keep your leg raised while sitting down.",
+            ],
+        ),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="my knee is swollen"), headers=H)
+    assert r.status_code == 200
+    assert r.json()["reply"].endswith("Shall I book Dr. Rao?")
+    assert r.json()["reply"] == "Yes, book Dr. Rao. Shall I book Dr. Rao?"
+
+
+def test_first_aid_steps_are_punctuated(monkeypatch):
+    monkeypatch.setattr(orch_mod, "route", lambda _x: "symptom")
+    monkeypatch.setattr(
+        symptom_mod,
+        "groq_json",
+        lambda *_a, **_kw: _sym_out(first_aid=["Drink water", "Rest"], warning_signs=None, when=None),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="mild fever"), headers=H)
+    assert r.status_code == 200
+    assert "Drink water. Rest." in r.json()["reply"]
