@@ -420,3 +420,15 @@ def test_strip_other_names_tablet_and_explains_use(monkeypatch):
     assert r.status_code == 200
     assert "Dolo 650" in r.json()["reply"]
     assert "pain and fever" in r.json()["reply"]
+
+
+def test_tablet_question_overrides_symptom_camera_to_strip(monkeypatch):
+    act = {"type": "open_camera", "camera_kind": "SYMPTOM", "risk": None, "summary": [], "suggestion": None}
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Show me.", actions=[act]),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="which strip is it"), headers=H)
+    assert r.status_code == 200
+    assert r.json()["camera"] == "STRIP"

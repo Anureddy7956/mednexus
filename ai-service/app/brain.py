@@ -84,7 +84,7 @@ BOOKING_TRIGGERS = (
 SEV_RANK = {"NOT_SERIOUS": 1, "SEE_DOCTOR": 2, "EMERGENCY": 3}
 DOCTOR_WORDS = ("doctor", "ವೈದ್ಯ", "डॉक्टर", "వైద్య", "மருத்துவ")
 _WARN_PHRASES = ("do not take", "don't take", "not take", "avoid taking", "stop taking")
-_TABLET_NOUNS = ("tablet", "tablets", "strip", "strips", "pill", "pills", "medicine", "medicines", "ಮಾತ್ರೆ", "गोली", "गोलियाँ", "మాత్ర", "మాత్రలు", "மாத்திரை")
+_TABLET_NOUNS = ("tablet", "tablets", "strip", "strips", "pill", "pills", "medicine", "medicines", "ointment", "cream", "gel", "capsule", "capsules", "syrup", "drops", "ಮಾತ್ರೆ", "गोली", "गोलियाँ", "మాత్ర", "మాత్రలు", "மாத்திரை")
 _IDENTIFY_HINTS = ("which", "what is this", "for what", "many", "identify", "find", "scan", "show", "confused", "ಯಾವ", "कौन", "क्या", "ఏది", "எந்த")
 _SCHEDULE_RE = re.compile(r"\b(did i take|have i taken|now|today|tonight|morning|afternoon|evening|night|when|give me|suggest|prescribe)\b")
 
@@ -267,9 +267,9 @@ def run_brain(t: TurnIn) -> TurnOut:
         elif atype == "end_conversation":
             end_conversation = True
 
-    # Rule 4: user asks to identify physical tablets/strips -> open STRIP camera.
+    # Rule 4: user asks to identify physical tablets/strips/medicines -> force STRIP camera.
     if (
-        camera is None
+        camera != "STRIP"
         and t.camera_result is None
         and any(n in low_in for n in _TABLET_NOUNS)
         and any(h in low_in for h in _IDENTIFY_HINTS)
