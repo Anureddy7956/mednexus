@@ -6,12 +6,11 @@ import { EmptyState, ErrorBanner, HeaderIcons } from '@/components/feedback';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { Screen } from '@/components/Screen';
 import { Button, Card, Row, tap } from '@/components/ui';
-import type { Appointment, ChatAction, ChatMessage, Dose } from '@/data/types';
+import type { Dose } from '@/data/types';
 import { useApi } from '@/hooks/useApi';
 import { api } from '@/services/api';
-import { sendChat } from '@/services/chat';
-import { formatWhen } from '@/services/format';
-import { speak, stopSpeaking, useVoiceInput } from '@/services/speech';
+import { speak } from '@/services/speech';
+import { useConversation } from '@/services/useConversation';
 import { useApp } from '@/state/AppContext';
 import { colors, radius, space, type } from '@/theme';
 
@@ -20,17 +19,15 @@ export default function SimpleMode() {
   const router = useRouter();
   const { t, lang, profile } = useApp();
   const doses = useApi<Dose[]>('/v1/medicines/today');
-  const voice = useVoiceInput();
-  const [thinking, setThinking] = useState(false);
-  const [heard, setHeard] = useState('');
-  const [reply, setReply] = useState<Pick<ChatMessage, 'text' | 'severity' | 'actions'> | null>(null);
+  const conv = useConversation(lang, t);
   const [error, setError] = useState<Error | null>(null);
   const [pulse] = useState(() => new Animated.Value(0));
 
   const list = doses.data ?? [];
   const next = list.find((d) => d.state === 'DUE' || d.state === 'MISSED') ?? list.find((d) => d.state === 'UPCOMING') ?? list[list.length - 1];
-  const listening = voice.state === 'recording';
-  const busy = voice.state === 'transcribing' || thinking;
+  const listening = conv.state === 'listening';
+  const busy = conv.state === 'thinking';
+  const speaking = conv.state === 'speaking';
 
   useEffect(() => {
     if (!listening) {
@@ -43,39 +40,6 @@ export default function SimpleMode() {
     return () => loop.stop();
   }, [listening, pulse]);
 
-  useEffect(() => () => {
-    stopSpeaking();
-  }, []);
-
-  const answer = (r: Pick<ChatMessage, 'text' | 'severity' | 'actions'>) => {
-    setReply(r);
-    speak(r.text, lang);
-  };
-
-  const onMic = async () => {
-    if (busy) return;
-    tap();
-    setError(null);
-    try {
-      if (!listening) {
-        setReply(null);
-        await voice.start();
-        return;
-      }
-      const text = await voice.stop();
-      if (!text) return;
-      setHeard(text);
-      setThinking(true);
-      const r = await sendChat(text);
-      answer(r);
-      if (r.severity === 'EMERGENCY') router.push('/sos');
-    } catch (e) {
-      setError(e as Error);
-    } finally {
-      setThinking(false);
-    }
-  };
-
   const markTaken = async (d: Dose) => {
     try {
       doses.setData(await api.post<Dose[]>(`/v1/medicines/${d.medicineId}/doses`, { scheduledFor: d.scheduledFor, taken: d.state !== 'TAKEN' }));
@@ -84,24 +48,11 @@ export default function SimpleMode() {
     }
   };
 
-  const onAction = async (a: ChatAction['action']) => {
-    if (a === 'sos') return router.push('/sos');
-    try {
-      if (a === 'book') {
-        const appt = await api.post<Appointment>('/v1/appointments', { reason: heard || undefined });
-        answer({ text: `✓ Booked ${appt.doctor.name}, ${formatWhen(appt.startsAt)}, token ${appt.token}`, severity: null, actions: null });
-      } else {
-        await api.post('/v1/chat/remind', { days: 2, text: heard ? `How is it now: "${heard}"?` : 'How are you feeling now?' });
-        answer({ text: '✓ I will remind you in 2 days.', severity: null, actions: null });
-      }
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
-
   const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] });
   const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] });
   const firstName = profile?.name.split(' ')[0] ?? '';
+
+  const micLabel = listening ? t('listening') : speaking ? t('speakingTapToTalk') : t('pressAndSpeak');
 
   return (
     <Screen
@@ -156,9 +107,14 @@ export default function SimpleMode() {
         <View style={styles.micHalo}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={listening ? 'Stop and send' : t('pressAndSpeak')}
+            accessibilityLabel={micLabel}
             accessibilityHint={t('pressHint')}
-            onPress={onMic}
+            onPress={() => {
+              if (!busy) {
+                tap();
+                void conv.onMicPress();
+              }
+            }}
             style={({ pressed }) => [styles.mic, listening && { backgroundColor: colors.danger }, pressed && { transform: [{ scale: 0.96 }] }]}
           >
             {busy ? (
@@ -168,38 +124,34 @@ export default function SimpleMode() {
             )}
           </Pressable>
         </View>
-        <Text style={styles.micTitle}>{listening ? t('listening') : t('pressAndSpeak')}</Text>
-        <Text style={[type.small, { textAlign: 'center' }]}>{listening ? 'Press again when you finish' : t('pressHint')}</Text>
+        <Text style={styles.micTitle}>{micLabel}</Text>
+        <Text style={[type.small, { textAlign: 'center' }]}>{listening ? 'Speak now' : t('pressHint')}</Text>
+        {conv.state !== 'idle' && (
+          <Pressable accessibilityRole="button" onPress={() => void conv.stopAll()} style={styles.stopBtn} hitSlop={8}>
+            <Text style={styles.stopText}>{t('stopTalking')}</Text>
+          </Pressable>
+        )}
       </View>
 
-      <ErrorBanner error={error} />
+      <ErrorBanner error={conv.error ?? error} />
 
-      {heard !== '' && !listening && (
+      {conv.heard !== '' && !listening && (
         <View style={styles.heard}>
-          <Text style={styles.heardText}>“{heard}”</Text>
+          <Text style={styles.heardText}>“{conv.heard}”</Text>
         </View>
       )}
 
-      {reply && (
-        <Card tone={reply.severity === 'EMERGENCY' ? 'danger' : reply.severity === 'NOT_SERIOUS' ? 'success' : undefined}>
+      {conv.reply && (
+        <Card tone={conv.reply.severity === 'EMERGENCY' ? 'danger' : conv.reply.severity === 'NOT_SERIOUS' ? 'success' : undefined}>
           <Row style={{ alignItems: 'flex-start' }}>
-            <Text style={[type.body, { flex: 1 }]}>{reply.text}</Text>
-            <Pressable accessibilityLabel="Repeat aloud" onPress={() => speak(reply.text, lang)} hitSlop={10}>
+            <Text style={[type.body, { flex: 1 }]}>{conv.reply.text}</Text>
+            <Pressable accessibilityLabel="Repeat aloud" onPress={() => speak(conv.reply!.text, lang)} hitSlop={10}>
               <Ionicons name="volume-high" size={22} color={colors.primary} />
             </Pressable>
           </Row>
-          {reply.actions && reply.actions.length > 0 && (
-            <Row style={{ marginTop: space.md, flexWrap: 'wrap' }}>
-              {reply.actions.map((a) => (
-                <Button
-                  key={a.label}
-                  label={a.label}
-                  tone={a.action === 'sos' ? 'danger' : 'primary'}
-                  variant={a.action === 'remind' ? 'soft' : 'solid'}
-                  onPress={() => onAction(a.action)}
-                  style={{ flexGrow: 1 }}
-                />
-              ))}
+          {conv.reply.awaitingYesNo && (
+            <Row style={{ marginTop: space.md }}>
+              <Button label="Book" onPress={() => void conv.bookFallback()} style={{ flexGrow: 1 }} />
             </Row>
           )}
         </Card>
@@ -247,6 +199,8 @@ const styles = StyleSheet.create({
   },
   mic: { width: MIC, height: MIC, borderRadius: MIC / 2, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   micTitle: { fontSize: 24, fontWeight: '800', color: colors.text, textAlign: 'center' },
+  stopBtn: { marginTop: space.xs, paddingVertical: 6, paddingHorizontal: 14 },
+  stopText: { fontSize: 15, fontWeight: '700', color: colors.textMuted },
   heard: { alignSelf: 'flex-end', backgroundColor: colors.primary, borderRadius: radius.lg, padding: space.md, maxWidth: '85%' },
   heardText: { color: colors.white, fontSize: 16 },
   bigTile: { flex: 1, minHeight: 130, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', padding: space.md, gap: 4 },
