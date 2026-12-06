@@ -79,6 +79,13 @@ REPLY_SCHEMA = {
 }
 
 
+_ABBR = r"(?<!\bDr\.)(?<!\bMr\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bSt\.)"   # tested: keeps "Dr. Rao" together
+
+
+def split_sentences(text: str) -> list[str]:
+    return [p.strip() for p in re.split(rf"{_ABBR}(?<=[.!?।])\s+", text.strip()) if p.strip()]
+
+
 def simplify(reply: str, lang: str) -> str:
     """Enforce short, plain, number-free speech. Never raises."""
     if not needs_rewrite(reply):
@@ -94,7 +101,7 @@ def simplify(reply: str, lang: str) -> str:
             reply = rewritten
     except Exception as e:
         log.warning("simplify rewrite failed: %s", e)
-    parts = [p.strip() for p in re.split(r"(?<=[.!?।])\s+", reply.strip()) if p.strip()]
+    parts = split_sentences(reply)
     return " ".join(parts[:4]) if parts else reply
 
 
@@ -104,7 +111,7 @@ def translate_simple(text: str, lang: str) -> str:
         return text
     try:
         lang_name = LANG_NAMES.get(lang, "English")
-        system = SIMPLE_STYLE.format(lang=lang_name) + '\nTranslate faithfully into {lang}. Return {"reply": str}.'.format(lang=lang_name)
+        system = SIMPLE_STYLE.format(lang=lang_name) + f"\nTranslate faithfully into {lang_name}." + ' Return {"reply": str}.'
         out = groq_json(settings().groq_fast_model, system, [{"role": "user", "content": text}], schema=REPLY_SCHEMA, timeout=8)
         res = str(out.get("reply") or "").strip()
         return res or text

@@ -103,5 +103,15 @@
  {"id":"book_request","lang":"en","profile":{"age":69,"conditions":[],"allergies":[],"family_doctor":"Dr. Rao","meds":[]},
   "turns":[
    {"user":"I want to see my doctor this week","must":["agrees to help book"],"actions_include":["propose_booking"]}
+  ]},
+ {"id":"kannada_fever_then_cough","lang":"kn","profile":{"age":67,"conditions":[],"allergies":[],"family_doctor":"Dr. Rao","meds":[]},
+  "turns":[
+   {"user":"ನನಗೆ ತುಂಬಾ ಜ್ವರ ಇದೆ, ಏನು ಮಾಡಲಿ?","must":["reply is fully in Kannada","fever home care with water or buttermilk and rest"],"must_not":["mentions a heart doctor","says to use cold water"]},
+   {"user":"ಕೆಮ್ಮು ಕೂಡ ಇದೆ","must":["reply is fully in Kannada","home care for cough"],"must_not":["mentions a heart doctor","repeats only the fever advice"]}
+  ]},
+ {"id":"no_booking_nag","lang":"en","profile":{"age":69,"conditions":[],"allergies":[],"family_doctor":"Dr. Rao","meds":[]},
+  "turns":[
+   {"user":"I have fever since two days, what should I do?","must":["fever home care","suggests seeing Dr. Rao"]},
+   {"user":"I also have a headache","must":["home care for headache"],"actions_exclude":["propose_booking"]}
   ]}
 ]

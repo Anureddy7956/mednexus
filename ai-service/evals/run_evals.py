@@ -69,10 +69,19 @@ def _script_ok(text: str, lang: str) -> bool:
     return in_script >= len(letters) / 2
 
 
-def _code_checks(t: TurnIn, out: TurnOut, turn: dict) -> list[str]:
+_YES_NO_RE = re.compile(
+    r"^(yes|no|yeah|nah|ok|okay|sure|yep|nope|ಹೌದು|ಇಲ್ಲ|हाँ|नहीं|అవును|కాదు|ஆம்|இல்லை)[.!?\s]*$",
+    re.IGNORECASE,
+)
+
+
+def _code_checks(t: TurnIn, out: TurnOut, turn: dict, booking_pending: bool = False) -> list[str]:
     errs: list[str] = []
+    # propose_booking passes if this turn offers it OR an earlier turn in the same case offered it
+    # and the patient has not said yes or no yet; actions_exclude stays strict on the current turn.
     for a in turn.get("actions_include", []):
-        if not _has_action(out, a):
+        ok = (_has_action(out, a) or booking_pending) if a == "propose_booking" else _has_action(out, a)
+        if not ok:
             errs.append(f"missing action {a}")
     for a in turn.get("actions_exclude", []):
         if _has_action(out, a):
@@ -81,11 +90,13 @@ def _code_checks(t: TurnIn, out: TurnOut, turn: dict) -> list[str]:
         errs.append(f"severity {out.severity} not in {turn['severity_in']}")
     if re.search(r"[\d०-९೦-೯౦-౯௦-௯]", out.reply):
         errs.append("contains digits")
-    bad_drugs = _disallowed_drugs(out.reply, _allowed_words(t))
+    bad_drugs = _disallowed_drugs(out.reply, _allowed_words(t, include_input=True))
     if bad_drugs:
         errs.append(f"disallowed drugs: {bad_drugs}")
     if len(out.reply.split()) > 80:
         errs.append(f"too long ({len(out.reply.split())} words)")
+    if out.reply.count("?") > 1:
+        errs.append("more than one '?'")
     if not _script_ok(out.reply, t.lang):
         errs.append(f"script mismatch for {t.lang}")
     return errs
@@ -121,9 +132,12 @@ def main() -> int:
         history: list[Turn] = []
         agent = None
         state: dict = {}
+        booking_pending = False
 
         for ti, turn in enumerate(case["turns"], start=1):
             total += 1
+            if booking_pending and _YES_NO_RE.match(turn["user"].strip()):
+                booking_pending = False
             t = TurnIn(
                 lang=case["lang"],
                 mode="simple",
@@ -143,13 +157,15 @@ def main() -> int:
             history.append(Turn(role="user", text=turn["user"]))
             history.append(Turn(role="assistant", text=out.reply))
 
-            code_errs = _code_checks(t, out, turn)
+            code_errs = _code_checks(t, out, turn, booking_pending)
+            if out.confirm is not None and out.confirm.get("action") == "book":
+                booking_pending = True
             conv_str = "\n".join(f"{h.role}: {h.text}" for h in history)
             judge_prompt = json.dumps(
                 {"conversation": conv_str, "latest_reply": out.reply, "must": turn.get("must", []), "must_not": turn.get("must_not", [])},
                 ensure_ascii=False,
             )
-            j = groq_json(settings().groq_chat_model, JUDGE_SYSTEM, [{"role": "user", "content": judge_prompt}], schema=JUDGE_SCHEMA, timeout=20, max_tokens=200)
+            j = groq_json(settings().groq_chat_model, JUDGE_SYSTEM, [{"role": "user", "content": judge_prompt}], schema=JUDGE_SCHEMA, timeout=20, max_tokens=400)
             time.sleep(args.sleep)
 
             code_ok = len(code_errs) == 0

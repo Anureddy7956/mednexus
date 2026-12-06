@@ -212,3 +212,153 @@ def test_symptom_camera_result_sends_photo_message_to_brain(monkeypatch):
     )
     assert r.status_code == 200
     assert "shown the problem to the camera" in seen["msgs"][-1]["content"]
+
+
+def test_translate_simple_passes_language_and_returns_translation(monkeypatch):
+    import app.agents.common as common_mod
+
+    seen = {}
+
+    def fake_groq(model, system, msgs, **_kw):
+        seen["system"] = system
+        return {"reply": "ಸರಿ"}
+
+    monkeypatch.setattr(common_mod, "groq_json", fake_groq)
+    assert common_mod.translate_simple("OK", "kn") == "ಸರಿ"
+    assert "Kannada" in seen["system"]
+
+
+def test_booking_strips_trailing_question_and_respects_severity(monkeypatch):
+    act = {"type": "propose_booking", "camera_kind": None, "risk": None, "summary": [], "suggestion": None}
+    # Rule 1: SEE_DOCTOR with no propose_booking action and trailing "?" -> strips question, adds booking tail
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Rest your leg. Did you fall?", severity="SEE_DOCTOR", actions=[]),
+    )
+    r1 = client.post("/v1/turn", json=_base_turn(input="knee hurts"), headers=H)
+    assert r1.status_code == 200
+    assert r1.json()["confirm"]["action"] == "book"
+    assert r1.json()["reply"] == "Rest your leg. Shall I book Dr. Rao?"
+    assert r1.json()["reply"].count("?") == 1
+
+    # Already offered at SEE_DOCTOR, next turn SEE_DOCTOR -> no second offer
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Drink water.", severity="SEE_DOCTOR", actions=[act]),
+    )
+    r2 = client.post(
+        "/v1/turn",
+        json=_base_turn(input="also headache", state={"case_notes": [], "booking_offered": True, "booking_offered_severity": "SEE_DOCTOR"}),
+        headers=H,
+    )
+    assert r2.status_code == 200
+    assert r2.json()["confirm"] is None
+    assert "Shall I book" not in r2.json()["reply"]
+
+    # Offered at NOT_SERIOUS, next turn SEE_DOCTOR -> offered again
+    r3 = client.post(
+        "/v1/turn",
+        json=_base_turn(input="now it is worse", state={"case_notes": [], "booking_offered": True, "booking_offered_severity": "NOT_SERIOUS"}),
+        headers=H,
+    )
+    assert r3.status_code == 200
+    assert r3.json()["confirm"]["action"] == "book"
+    assert r3.json()["reply"].endswith("Shall I book Dr. Rao?")
+
+
+def test_no_family_doctor_appends_see_a_doctor(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Sip warm water and rest.", severity="SEE_DOCTOR", actions=[]),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="bad stomach pain", patient_context=""), headers=H)
+    assert r.status_code == 200
+    assert r.json()["confirm"] is None
+    assert "Please see a doctor soon." in r.json()["reply"]
+
+
+def test_greeting_clears_severity_when_no_case_notes_and_no_actions(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Hello! How can I help?", severity="NOT_SERIOUS", actions=[], case_notes=[]),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="Hello, how are you?"), headers=H)
+    assert r.status_code == 200
+    assert r.json()["severity"] is None
+
+
+def test_split_sentences_keeps_dr_abbreviation():
+    from app.agents.common import split_sentences
+
+    sents = split_sentences("Talk to Dr. Rao today. Rest well.")
+    assert sents == ["Talk to Dr. Rao today.", "Rest well."]
+
+
+def test_user_named_drug_kept_without_retry(monkeypatch):
+    calls = 0
+
+    def fake_groq(*_a, **_kw):
+        nonlocal calls
+        calls += 1
+        return _brain_out(reply="Please do not take the amoxicillin, ask Dr. Rao.", severity="SEE_DOCTOR")
+
+    monkeypatch.setattr(brain_mod, "groq_json", fake_groq)
+    r = client.post("/v1/turn", json=_base_turn(input="My neighbour gave me amoxicillin"), headers=H)
+    assert r.status_code == 200
+    assert calls == 1
+    assert "Please do not take the amoxicillin, ask Dr. Rao." in r.json()["reply"]
+
+
+def test_unmentioned_drug_still_removed(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Take paracetamol now. Rest well."),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="I have a fever"), headers=H)
+    assert r.status_code == 200
+    assert "paracetamol" not in r.json()["reply"].lower()
+    assert "Rest well." in r.json()["reply"]
+
+
+def test_unprescribed_drug_prepends_warning_and_sets_see_doctor(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Please check with Dr. Rao first.", severity="NOT_SERIOUS"),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="My neighbour gave me amoxicillin, can I take it?"), headers=H)
+    assert r.status_code == 200
+    assert r.json()["reply"].startswith("Please do not take amoxicillin")
+    assert r.json()["severity"] == "SEE_DOCTOR"
+
+
+def test_unprescribed_drug_no_duplicate_warning_when_already_warned(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Please do not take the amoxicillin, ask Dr. Rao.", severity="SEE_DOCTOR"),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="My neighbour gave me amoxicillin, can I take it?"), headers=H)
+    assert r.status_code == 200
+    assert r.json()["reply"].count("do not take") == 1
+
+
+def test_own_prescribed_medicine_does_not_trigger_warning(monkeypatch):
+    monkeypatch.setattr(
+        brain_mod,
+        "groq_json",
+        lambda *_a, **_kw: _brain_out(reply="Yes, you took your BP tablet this morning.", severity="NOT_SERIOUS"),
+    )
+    body = _base_turn(
+        input="Did I take amlodipine?",
+        medicines=[{"id": "1", "name": "Amlodipine", "purpose": "BP", "dose": "5 mg", "times": ["morning"]}],
+    )
+    r = client.post("/v1/turn", json=body, headers=H)
+    assert r.status_code == 200
+    assert "do not take" not in r.json()["reply"].lower()
+    assert r.json()["severity"] == "NOT_SERIOUS"
