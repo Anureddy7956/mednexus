@@ -26,7 +26,8 @@ def test_rejects_missing_secret():
     assert client.post("/v1/chat", json={"input": "hi"}).status_code == 401
 
 
-def test_503_when_groq_not_configured():
+def test_503_when_groq_not_configured(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "")
     settings.cache_clear()
     r = client.post("/v1/chat", json={"input": "hi"}, headers=H)
     assert r.status_code == 503
