@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 import { errorHandler, notFound } from './lib/errors';
 import { prisma } from './lib/prisma';
 import { authenticate } from './middleware/auth';
+import { aiStatus } from './services/aiClient';
 import { appointmentsRouter } from './modules/appointments';
 import { authRouter } from './modules/auth';
 import { chatRouter } from './modules/chat';
@@ -37,6 +38,12 @@ export function createApp() {
   app.get('/health', async (_req, res) => {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ ok: true });
+  });
+
+  // Separate from /health so the host's frequent health checks don't keep the AI service awake.
+  app.get('/health/ai', async (_req, res) => {
+    const ai = await aiStatus();
+    res.status(ai.ok ? 200 : 503).json({ ai: ai.ok ? 'ok' : 'error', detail: ai.detail });
   });
 
   app.use(publicShareRouter);

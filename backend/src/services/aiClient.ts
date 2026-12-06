@@ -7,9 +7,12 @@ import { env } from '../config/env';
  */
 export class AiUnavailable extends Error {}
 
+// Tolerate a trailing slash in the configured URL ("https://x.onrender.com/").
+const AI_BASE = env.AI_SERVICE_URL.trim().replace(/\/+$/, '');
+
 async function call<T>(path: string, init: RequestInit, timeoutMs = 30000): Promise<T> {
-  if (!env.AI_SERVICE_URL) throw new AiUnavailable('AI service not configured');
-  const res = await fetch(`${env.AI_SERVICE_URL}${path}`, {
+  if (!AI_BASE) throw new AiUnavailable('AI service not configured');
+  const res = await fetch(`${AI_BASE}${path}`, {
     ...init,
     headers: { ...(init.headers ?? {}), 'X-Internal-Secret': env.AI_SERVICE_SECRET },
     signal: AbortSignal.timeout(timeoutMs),
@@ -17,7 +20,9 @@ async function call<T>(path: string, init: RequestInit, timeoutMs = 30000): Prom
     throw new AiUnavailable(`AI service unreachable: ${(e as Error).message}`);
   });
   if (res.status === 503) throw new AiUnavailable('AI model not configured');
-  if (!res.ok) throw new Error(`AI service error ${res.status}`);
+  if (res.status === 401) throw new AiUnavailable('AI service rejected the shared secret (check AI_SERVICE_SECRET / INTERNAL_SECRET)');
+  if (res.status === 404) throw new AiUnavailable(`AI service has no ${path} (check AI_SERVICE_URL)`);
+  if (!res.ok) throw new AiUnavailable(`AI service error ${res.status}`);
   return (await res.json()) as T;
 }
 
@@ -61,8 +66,18 @@ export const aiTranscribe = (file: Buffer, mime: string, lang: string) =>
  * (someone is using the app), ping the AI service every 10 minutes so the first question is fast.
  */
 export function keepAiAwake(intervalMs = 10 * 60 * 1000) {
-  if (!env.AI_SERVICE_URL) return;
-  const ping = () => fetch(`${env.AI_SERVICE_URL}/health`, { signal: AbortSignal.timeout(90000) }).catch(() => {});
+  if (!AI_BASE) return;
+  const ping = () => fetch(`${AI_BASE}/health`, { signal: AbortSignal.timeout(90000) }).catch(() => {});
   void ping();
   setInterval(ping, intervalMs).unref();
+}
+
+/** Diagnostics for /health/ai: reaches the AI service with the shared secret. Never returns secrets. */
+export async function aiStatus(): Promise<{ ok: boolean; detail: string }> {
+  try {
+    await call<{ ok: boolean }>('/v1/ping', { method: 'GET' }, 70000);
+    return { ok: true, detail: 'connected' };
+  } catch (e) {
+    return { ok: false, detail: (e as Error).message };
+  }
 }

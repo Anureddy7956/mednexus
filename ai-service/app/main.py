@@ -54,6 +54,12 @@ class ChatIn(BaseModel):
     patient_context: str = Field(default="", max_length=4000)
 
 
+@app.get("/v1/ping", dependencies=[Depends(internal_only)])
+def ping():
+    """Lets the backend confirm it can reach this service with the right shared secret."""
+    return {"ok": True}
+
+
 @app.post("/v1/chat", response_model=ChatResult, dependencies=[Depends(internal_only)])
 def chat(body: ChatIn):
     llm = llm_or_503()

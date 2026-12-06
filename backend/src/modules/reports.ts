@@ -67,7 +67,8 @@ reportsRouter.post('/reports', upload(IMAGE_TYPES, 10).single('file'), async (re
           : high ? `${high} value${high > 1 ? 's' : ''} possibly out of range. Sent to your doctor.` : 'All recognised values are within the usual range.';
       }
     } catch (e) {
-      if (!(e instanceof AiUnavailable)) req.log?.error({ err: e }, 'ocr failed');
+      if (e instanceof AiUnavailable) req.log?.warn({ reason: e.message }, 'ocr unavailable');
+      else req.log?.error({ err: e }, 'ocr failed');
       title = kind === 'STRIP' ? 'Medicine strip' : 'Medical report';
       note = 'Saved. Automatic reading is unavailable right now; your doctor will read it.';
     }
@@ -122,6 +123,7 @@ reportsRouter.post('/stt', upload(AUDIO_TYPES, 15).single('file'), async (req, r
     const out = await aiTranscribe(req.file.buffer, req.file.mimetype, me(req).lang);
     res.json({ text: out.text });
   } catch (e) {
+    if (e instanceof AiUnavailable) req.log?.warn({ reason: e.message }, 'stt unavailable');
     if (e instanceof AiUnavailable) return res.status(503).json({ error: 'stt_unavailable', message: 'Voice input is not available right now. Please type instead.' });
     throw e;
   }

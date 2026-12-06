@@ -74,7 +74,8 @@ chatRouter.post('/chat', async (req, res) => {
         patient_context: await patientContext(user.id),
       });
     } catch (e) {
-      if (!(e instanceof AiUnavailable)) req.log?.error({ err: e }, 'ai chat failed');
+      if (e instanceof AiUnavailable) req.log?.warn({ reason: e.message }, 'ai chat unavailable');
+      else req.log?.error({ err: e }, 'ai chat failed');
       result = {
         reply: 'The AI assistant is not connected right now. Your message is saved. For anything urgent press SOS, or book your family doctor.',
         severity: null,
