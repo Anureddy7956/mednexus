@@ -1,5 +1,7 @@
+import re
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +17,16 @@ class Settings(BaseSettings):
     internal_secret: str = ""  # shared with the Node backend; the mobile app never calls this service
     whisper_model: str = "small"  # used only if faster-whisper is installed
     use_paddleocr: bool = False  # set true after `pip install paddleocr paddlepaddle`
+
+    @field_validator("gemini_api_key", "gemini_model", "gemini_fallback_model")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        """Forgive values pasted into a dashboard as `export KEY="value"`, with quotes or spaces."""
+        v = v.strip()
+        if v.startswith("export "):
+            v = v[len("export "):].strip()
+        v = re.sub(r"^[A-Z][A-Z0-9_]*=", "", v).strip()
+        return v.strip("\"'").strip()
 
 
 @lru_cache

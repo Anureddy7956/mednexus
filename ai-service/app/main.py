@@ -56,8 +56,20 @@ class ChatIn(BaseModel):
 
 @app.get("/v1/ping", dependencies=[Depends(internal_only)])
 def ping():
-    """Lets the backend confirm it can reach this service with the right shared secret."""
-    return {"ok": True}
+    """Lets the backend confirm it reaches this service with the right secret, and that Google
+    accepts the Gemini key and model (a metadata lookup: no tokens are used). Never returns the key."""
+    try:
+        llm = get_llm()
+    except NotConfigured as e:
+        return {"ok": True, "gemini": f"not configured: {e}"}
+    results = {}
+    for model in getattr(llm, "models", []):
+        try:
+            llm.client.models.get(model=model)
+            results[model] = "ok"
+        except Exception as e:  # report the reason Google gives (bad key, unknown model, region…)
+            results[model] = f"{type(e).__name__}: {str(e)[:200]}"
+    return {"ok": True, "gemini": results}
 
 
 @app.post("/v1/chat", response_model=ChatResult, dependencies=[Depends(internal_only)])

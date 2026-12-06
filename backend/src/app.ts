@@ -43,7 +43,7 @@ export function createApp() {
   // Separate from /health so the host's frequent health checks don't keep the AI service awake.
   app.get('/health/ai', async (_req, res) => {
     const ai = await aiStatus();
-    res.status(ai.ok ? 200 : 503).json({ ai: ai.ok ? 'ok' : 'error', detail: ai.detail });
+    res.status(ai.ok ? 200 : 503).json({ ai: ai.ok ? 'ok' : 'error', detail: ai.detail, gemini: ai.gemini });
   });
 
   app.use(publicShareRouter);

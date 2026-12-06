@@ -73,10 +73,12 @@ export function keepAiAwake(intervalMs = 10 * 60 * 1000) {
 }
 
 /** Diagnostics for /health/ai: reaches the AI service with the shared secret. Never returns secrets. */
-export async function aiStatus(): Promise<{ ok: boolean; detail: string }> {
+export async function aiStatus(): Promise<{ ok: boolean; detail: string; gemini?: unknown }> {
   try {
-    await call<{ ok: boolean }>('/v1/ping', { method: 'GET' }, 70000);
-    return { ok: true, detail: 'connected' };
+    const r = await call<{ ok: boolean; gemini?: unknown }>('/v1/ping', { method: 'GET' }, 70000);
+    const g = r.gemini;
+    const geminiOk = g === undefined || (typeof g === 'object' && g !== null && Object.values(g).every((v) => v === 'ok'));
+    return { ok: geminiOk, detail: geminiOk ? 'connected' : 'connected, but Gemini is not accepting requests', gemini: g };
   } catch (e) {
     return { ok: false, detail: (e as Error).message };
   }
