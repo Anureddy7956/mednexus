@@ -79,6 +79,8 @@ services:
         sync: false
       - key: GROQ_STT_MODEL
         value: whisper-large-v3
+      - key: GROQ_CHAT_MODEL # chat replies; Gemini is the fallback
+        value: openai/gpt-oss-120b
       - key: INTERNAL_SECRET
         generateValue: true
 

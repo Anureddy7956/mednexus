@@ -123,3 +123,53 @@ def test_stt_falls_back_to_gemini_when_groq_fails(monkeypatch):
         settings.cache_clear()
     assert r.status_code == 200
     assert r.json()["engine"] == "gemini"
+
+
+def _with_groq_chat(monkeypatch, resp):
+    import json as _json
+
+    import app.groq_chat as gc
+
+    sent = {}
+
+    def fake_post(url, headers, json, timeout):
+        sent.update(url=url, body=json)
+        return resp
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    settings.cache_clear()
+    monkeypatch.setattr(gc.httpx, "post", fake_post)
+    return sent, _json
+
+
+def test_chat_uses_groq_and_keeps_sos_safety_net(monkeypatch):
+    import json as _json
+
+    reply = {"reply": "Please press SOS now.", "severity": "EMERGENCY", "actions": [], "doctor_summary": ["chest pain"],
+             "suggestion": None, "risk": "CRITICAL"}
+    sent, _ = _with_groq_chat(monkeypatch, _Resp(200, {"choices": [{"message": {"content": _json.dumps(reply)}}]}))
+    try:
+        r = client.post("/v1/chat", json={"input": "chest pain", "lang": "hi"}, headers=H)
+    finally:
+        monkeypatch.delenv("GROQ_API_KEY")
+        settings.cache_clear()
+    assert r.status_code == 200
+    assert r.json()["reply"] == "Please press SOS now."
+    assert r.json()["actions"][0]["action"] == "sos"
+    body = sent["body"]
+    assert body["model"] == "openai/gpt-oss-120b"
+    assert body["response_format"]["json_schema"]["strict"] is True
+    assert "Hindi" in body["messages"][0]["content"]
+    assert body["messages"][-1] == {"role": "user", "content": "chest pain"}
+
+
+def test_chat_falls_back_to_gemini_when_groq_fails(monkeypatch):
+    _with_groq_chat(monkeypatch, _Resp(429, {"error": "rate limited"}))
+    set_llm(FakeLLM())
+    try:
+        r = client.post("/v1/chat", json={"input": "dizzy"}, headers=H)
+    finally:
+        monkeypatch.delenv("GROQ_API_KEY")
+        settings.cache_clear()
+    assert r.status_code == 200
+    assert r.json()["reply"] == "Go to hospital"

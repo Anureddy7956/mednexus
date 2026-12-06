@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from .config import settings
 from .engines import paddle_ocr, whisper_transcribe
+from .groq_chat import groq_chat
 from .groq_stt import GroqError, groq_configured, groq_transcribe
 from .llm import Action, ChatResult, NotConfigured, get_llm
 
@@ -75,16 +76,28 @@ def ping():
 
 @app.post("/v1/chat", response_model=ChatResult, dependencies=[Depends(internal_only)])
 def chat(body: ChatIn):
-    llm = llm_or_503()
-    try:
-        result = llm.chat(body.lang, body.patient_context, [m.model_dump() for m in body.messages], body.input)
-    except Exception:
-        log.exception("chat failed")
-        raise HTTPException(status_code=502, detail="model error")
+    history = [m.model_dump() for m in body.messages]
+    result = None
+    if groq_configured() and settings().groq_chat_model:
+        try:
+            result = groq_chat(body.lang, body.patient_context, history, body.input)
+        except GroqError as e:
+            log.warning("groq chat failed, trying Gemini: %s", e)
+    if result is None:
+        result = _gemini_chat(body, history)
     # Safety net: an EMERGENCY answer must always offer SOS.
     if result.severity == "EMERGENCY" and not any(a.action == "sos" for a in result.actions):
         result.actions.insert(0, Action(label="SOS now", action="sos"))
     return result
+
+
+def _gemini_chat(body: ChatIn, history: list[dict]) -> ChatResult:
+    llm = llm_or_503()
+    try:
+        return llm.chat(body.lang, body.patient_context, history, body.input)
+    except Exception:
+        log.exception("chat failed")
+        raise HTTPException(status_code=502, detail="model error")
 
 
 async def _read(upload: UploadFile, limit: int) -> bytes:
