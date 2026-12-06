@@ -1,8 +1,8 @@
-"""Medicine & strip-check agent: builds replies in code from patient data."""
+"""Strip camera-result handler: deterministic matching, translated to user's language."""
 
 from ..config import settings
 from ..groq_client import groq_json
-from .common import TurnIn, TurnOut, doctor_name, translate_simple
+from .common import TurnIn, TurnOut, translate_simple
 
 USE_SCHEMA = {
     "type": "object",
@@ -14,21 +14,6 @@ USE_SCHEMA = {
 
 def _med_label(name: str, purpose: str | None) -> str:
     return f"{purpose} tablet" if purpose else name
-
-
-def _today_summary(t: TurnIn) -> TurnOut:
-    due = [d for d in t.today if d.state in ("DUE", "MISSED")]
-    upcoming = [d for d in t.today if d.state == "UPCOMING"]
-    if due:
-        items = ". ".join(f"Now: your {_med_label(d.name, d.purpose)}" for d in due[:3]) + "."
-    elif upcoming:
-        d = upcoming[0]
-        items = f"Next is your {_med_label(d.name, d.purpose)} in the {d.part}."
-    elif t.today:
-        items = "You already took all your tablets today."
-    else:
-        items = "You have no tablets listed for today."
-    return TurnOut(reply=translate_simple(items, t.lang), agent=None, state={})
 
 
 def _explain_other(read_name: str) -> str:
@@ -46,36 +31,11 @@ def _explain_other(read_name: str) -> str:
         return "unknown"
 
 
-def run_medicine_advice(t: TurnIn) -> TurnOut:
-    msg = "I cannot suggest a new medicine. If your doctor already gave you one for this, take it the way your doctor said."
-    doc = doctor_name(t.patient_context)
-    if doc:
-        return TurnOut(
-            reply=translate_simple(msg, t.lang),
-            tail=translate_simple(f"Shall I book {doc}?", t.lang),
-            agent=None,
-            state={},
-            confirm={"action": "book", "reason": t.input[:200]},
-        )
-    return TurnOut(
-        reply=translate_simple(msg, t.lang),
-        tail=translate_simple("Please see a doctor today.", t.lang),
-        agent=None,
-        state={},
-        confirm=None,
-    )
-
-
-def run_medicine(t: TurnIn) -> TurnOut:
+def run_strip_result(t: TurnIn) -> TurnOut:
     state = dict(t.state or {})
-    if t.camera_result is None:
-        if state.get("intent") == "medicine_schedule":
-            return _today_summary(t)
-        reply = translate_simple("Show me the strip. I am opening the camera.", t.lang)
-        return TurnOut(reply=reply, agent="medicine", state={"awaiting": "strip", "many": False, "count": 0}, camera="STRIP")
-
+    notes: list[str] = [str(n) for n in state.get("case_notes", [])]
     cr = t.camera_result
-    if cr.status == "match":
+    if cr and cr.status == "match":
         med = next((m for m in t.medicines if m.id == cr.medicine_id), None)
         label = _med_label(med.name, med.purpose) if med else "medicine"
         doses = [d for d in t.today if d.medicine_id == cr.medicine_id]
@@ -90,18 +50,24 @@ def run_medicine(t: TurnIn) -> TurnOut:
             msg = f"This is your {label}. You already took it today."
         else:
             msg = f"This is your {label}."
-    elif cr.status == "other" and cr.read_name:
+        notes.append(f"Showed strip: matched {label}")
+    elif cr and cr.status == "other" and cr.read_name:
         use = _explain_other(cr.read_name)
         if use.lower() == "unknown":
             msg = "I am not sure what this is. Please ask your family."
         else:
             msg = f"This is not on your list. It is usually for {use}. Do not take it before asking your doctor."
+        notes.append(f"Showed strip: not on list ({cr.read_name})")
     else:
         msg = "I am not sure what this is. Please ask your family."
+        notes.append("Showed strip: unsure")
 
     count = int(state.get("count") or 0) + 1
     many = bool(state.get("many")) and count < 6
     if many:
         msg = f"{msg} Show me the next one, or say stop."
-        return TurnOut(reply=translate_simple(msg, t.lang), agent="medicine", state={"awaiting": None, "many": True, "count": count})
-    return TurnOut(reply=translate_simple(msg, t.lang), agent=None, state={})
+    return TurnOut(
+        reply=translate_simple(msg, t.lang),
+        agent="brain",
+        state={"case_notes": notes[-10:], "many": many, "count": count if many else 0},
+    )

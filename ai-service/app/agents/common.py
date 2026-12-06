@@ -47,7 +47,7 @@ class TurnIn(BaseModel):
     lang: str = "en"
     mode: Literal["simple", "smart"] = "simple"
     input: str = ""
-    history: list[Turn] = Field(default_factory=list, max_length=12)
+    history: list[Turn] = Field(default_factory=list, max_length=16)
     patient_context: str = ""
     medicines: list[Med] = Field(default_factory=list)
     today: list[DoseNow] = Field(default_factory=list)

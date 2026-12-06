@@ -114,26 +114,28 @@ Every route that touches health data calls `assertAccess(viewer, patientId, acti
 
 ---
 
-## 6. Smart Chat
+## 6. Conversational Brain & Specialist Services
 
-**What the user sees:** a chat with the AI that remembers the conversation, coloured labels (*Not serious / See your doctor / Emergency*), and buttons like **Book Dr. Rao** and **Remind in 2 days**.
+**What the user sees:** a natural conversation in their own language with coloured labels (*Not serious / See your doctor / Emergency*) and automatic actions (opening the camera, booking Dr. Rao, or opening SOS).
 
-**How** (`backend/src/modules/chat.ts`):
+**How** (`backend/src/modules/voice.ts`, `backend/src/modules/chat.ts`, `ai-service/app/brain.py`):
 1. The user's message is saved.
 2. **Red-flag check first** (`backend/src/services/triage.ts`). Patterns for chest pain, breathing trouble, fainting, stroke signs, heavy bleeding, seizures and self-harm, written in all five languages. On a match it answers *EMERGENCY + SOS button* **without calling the AI**, and creates a **CRITICAL** item on the doctor's dashboard.
-3. Otherwise it builds a **de-identified context** (`patientContext()`): age, conditions, allergies, medicines, recent abnormal lab values and next appointment. **No name, phone or address.**
-4. It sends the last 12 messages, the context and the language to the AI service. Groq must return **structured JSON**: `reply, severity, actions, doctor_summary, suggestion, risk`. That is enforced by a schema (`ai-service/app/groq_chat.py`), so the backend never parses free text.
-5. The system prompt (`ai-service/app/prompts.py`) forbids diagnosing or changing doses, asks for short, plain, speakable sentences in the user's language, and requires escalation for danger signs. As a second safety net, the AI service adds an SOS button to any EMERGENCY reply that is missing one.
-6. If Groq flags something for the doctor, an `AiSuggestion` (a draft) is created (section 10).
-7. If the AI is unavailable, the reply says so honestly and offers **Book doctor**. It never makes up an answer.
+3. Otherwise the backend builds a **de-identified context** (`patientContext()`): age, family doctor, conditions, allergies, medicines with today's dose status, and recent abnormal lab values. **No name, phone or address.**
+4. For voice turns (`POST /v1/voice/turn`), `ai-service/app/agents/orchestrator.py` routes `STRIP` / `REPORT` camera results to deterministic code handlers (`medicine.py`, `report.py`), and sends everything else to **one conversational brain** (`ai-service/app/brain.py`) with up to 16 turns of history and `case_notes`.
+5. Groq returns **structured JSON** (`reply, actions, severity, confidence, case_notes`). Code then enforces hard safety rules:
+   - **No new medicine names** (`DRUGS` filter retries once without drug names, then strips offending sentences).
+   - **Plain speech** (`has_numbers_or_jargon` triggers `simplify` in Simple Mode).
+   - **Uncertain moves up** (`SEE_DOCTOR` with confidence < 0.6 → `EMERGENCY`).
+   - **Booking only with a family doctor**, **doctor-queue flagging** (`AiSuggestion`), and **evals** (`ai-service/evals/`).
+6. If Groq is unavailable, the reply says so honestly (`aiDown`) and never invents an answer.
 
-**Buttons:** **Book** → `POST /v1/appointments` (section 8). **Remind** → `POST /v1/chat/remind`, which schedules a **delayed job** in Redis that sends a reminder in 2 days. **SOS** → SOS screen.
+**Buttons / Actions:** **Book** → `POST /v1/appointments`. **Remind** → `POST /v1/chat/remind` (delayed Redis job). **SOS** → SOS screen.
 
 **Why:**
-- *Red flags before AI:* a model can be slow, overloaded (this really happened during testing, as Google returned "high demand") or wrong. An emergency must not depend on it.
-- *Offline red flags too:* `mobile/src/services/chat.ts` runs the same patterns on the phone, so "chest pain" with no internet still shows SOS.
-- *Structured JSON:* the app needs reliable fields (severity colour, buttons), not prose it has to guess at.
-- *Chat + fast model* (`GROQ_CHAT_MODEL`, `GROQ_FAST_MODEL`): Groq's free tier handles chat and routing cleanly.
+- *Red flags before AI:* an emergency must never wait on or depend on a language model.
+- *Offline red flags too:* `mobile/src/services/chat.ts` runs the same patterns on the phone.
+- *One brain + code guardrails:* the LLM understands natural follow-ups and mixed topics from the whole conversation, while deterministic Python/Node code enforces safety, consent, camera matching, and booking.
 
 ---
 

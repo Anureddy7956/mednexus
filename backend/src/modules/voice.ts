@@ -124,7 +124,7 @@ voiceRouter.post('/voice/turn', async (req, res) => {
     patientContext(user.id),
     prisma.medicine.findMany({ where: { patientId: user.id, active: true }, orderBy: { createdAt: 'asc' } }),
     todaysDoses(user.id),
-    prisma.chatMessage.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 12 }),
+    prisma.chatMessage.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 16 }),
   ]);
 
   let ctx = ctxBase;
