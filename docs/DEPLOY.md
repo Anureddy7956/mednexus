@@ -9,7 +9,7 @@ When you're done:
 ```
 Phone app (APK) ──HTTPS──▶ mednexus-api (Node) ──▶ mednexus-db (Postgres)
                                 │   └──────────▶ mednexus-redis (reminders)
-                                └──secret──▶ mednexus-ai (Python) ──▶ Gemini
+                                └──secret──▶ mednexus-ai-us (Python) ──▶ Gemini
 ```
 
 You need: a GitHub account (you have one), a **Render** account, an **Expo** account, and your **Gemini API key**.
@@ -30,7 +30,7 @@ git add -A && git commit -m "Deploy setup" && git push
 
 1. Go to **https://render.com** and sign up with GitHub. Allow Render to see the `mednexus` repository.
 2. Click **New → Blueprint**, choose the `mednexus` repo, and click **Connect**.
-   Render reads [`render.yaml`](../render.yaml) and lists 4 things to create: `mednexus-api`, `mednexus-ai`, `mednexus-redis` and `mednexus-db`.
+   Render reads [`render.yaml`](../render.yaml) and lists 4 things to create: `mednexus-api`, `mednexus-ai-us`, `mednexus-redis` and `mednexus-db`.
 3. Render asks for the values that are kept out of GitHub:
 
    | Setting | What to enter |
@@ -38,10 +38,10 @@ git add -A && git commit -m "Deploy setup" && git push
    | `GEMINI_API_KEY` | your Gemini key (from https://aistudio.google.com/apikey) |
    | `DEMO_LOGIN_PHONES` | your team's numbers, separated by commas, e.g. `+919740066913,+919845012345` |
    | `DEMO_DOCTOR_PHONES` | numbers that should act as **doctors** (they can sign in too), e.g. `+919900011122`. You can leave it empty. |
-   | `AI_SERVICE_URL` | enter `https://mednexus-ai.onrender.com` for now (you'll check it in step 5) |
+   | `AI_SERVICE_URL` | enter `https://mednexus-ai-us.onrender.com` for now (you'll check it in step 5) |
 
 4. Click **Apply**. The first deploy takes 5–10 minutes. Wait until both web services show **Live**.
-5. Open **mednexus-ai** and copy its URL from the top of the page (for example `https://mednexus-ai.onrender.com`, sometimes with extra letters).
+5. Open **mednexus-ai-us** and copy its URL from the top of the page (for example `https://mednexus-ai-us.onrender.com`, sometimes with extra letters).
    If it's different from what you entered, open **mednexus-api → Environment**, change `AI_SERVICE_URL` to it, and save. The API redeploys by itself.
 6. Open **mednexus-api** and copy its URL, for example `https://mednexus-api.onrender.com`.
    Check it in a browser: `https://<your-api-url>/health` should show `{"ok":true}`.
@@ -87,6 +87,10 @@ Commit the `app.json` changes that `init` and `update:configure` made (`git comm
 
 **iPhone teammates:** an APK only works on Android. Installing on an iPhone needs an Apple Developer account ($99/year). Until you have one, an iPhone user can use **Expo Go** against the hosted server, with your laptop serving the app code:
 `cd mobile && EXPO_PUBLIC_API_URL=https://<your-api-url> npx expo start --tunnel` and they scan the QR code.
+
+**Check the AI link at any time:** open `https://<your-api-url>/health/ai`.
+`{"ai":"ok"}` means the API reaches the AI service and Google accepts the Gemini key. Otherwise the message says what's wrong.
+The AI service runs in **Oregon** because Gemini refuses requests from Render's Singapore region.
 
 ## Step 5: Shipping changes
 

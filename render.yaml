@@ -40,12 +40,12 @@ services:
         sync: false
       - key: DEMO_DOCTOR_PHONES # numbers that should act as verified doctors (optional)
         sync: false
-      - key: AI_SERVICE_URL # the mednexus-ai URL, e.g. https://mednexus-ai.onrender.com (set after first deploy)
+      - key: AI_SERVICE_URL # the mednexus-ai-us URL, e.g. https://mednexus-ai-us.onrender.com (set after first deploy)
         sync: false
       - key: AI_SERVICE_SECRET
         fromService:
           type: web
-          name: mednexus-ai
+          name: mednexus-ai-us
           envVarKey: INTERNAL_SECRET
       - key: STORAGE # images go in Postgres: free web services have no persistent disk
         value: db
@@ -53,11 +53,13 @@ services:
         value: "true"
 
   # Python AI service: Gemini chat, report OCR, speech-to-text. Only the API calls it (shared secret).
+  # Runs in Oregon (US): the Gemini API refuses requests from Render's Singapore region
+  # ("User location is not supported for the API use").
   - type: web
-    name: mednexus-ai
+    name: mednexus-ai-us
     runtime: python
     plan: free
-    region: singapore
+    region: oregon
     rootDir: ai-service
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
