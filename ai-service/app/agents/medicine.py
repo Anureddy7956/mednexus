@@ -2,7 +2,7 @@
 
 from ..config import settings
 from ..groq_client import groq_json
-from .common import TurnIn, TurnOut, translate_simple
+from .common import TurnIn, TurnOut, doctor_name, translate_simple
 
 USE_SCHEMA = {
     "type": "object",
@@ -48,12 +48,21 @@ def _explain_other(read_name: str) -> str:
 
 def run_medicine_advice(t: TurnIn) -> TurnOut:
     msg = "I cannot suggest a new medicine. If your doctor already gave you one for this, take it the way your doctor said."
+    doc = doctor_name(t.patient_context)
+    if doc:
+        return TurnOut(
+            reply=translate_simple(msg, t.lang),
+            tail=translate_simple(f"Shall I book {doc}?", t.lang),
+            agent=None,
+            state={},
+            confirm={"action": "book", "reason": t.input[:200]},
+        )
     return TurnOut(
         reply=translate_simple(msg, t.lang),
-        tail=translate_simple("Shall I book your doctor?", t.lang),
+        tail=translate_simple("Please see a doctor today.", t.lang),
         agent=None,
         state={},
-        confirm={"action": "book", "reason": t.input[:200]},
+        confirm=None,
     )
 
 

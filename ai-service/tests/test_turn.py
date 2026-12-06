@@ -72,7 +72,11 @@ def test_fever_first_aid_answers_directly(monkeypatch):
     body = r.json()
     assert "Drink plenty of water" in body["reply"]
     assert body["camera"] is None
-    assert body["agent"] is None
+    assert body["agent"] == "symptom"
+    assert body["state"]["complaint"] == "I have a high fever. Can you give me first aid?"
+    assert body["state"]["facts"] == ["fever since morning"]
+    assert "Drink plenty of water." in body["state"]["advice_given"]
+    assert body["state"]["awaiting"] is None
 
 
 def test_ask_with_two_questions_asked_forces_answer(monkeypatch):
@@ -90,7 +94,8 @@ def test_ask_with_two_questions_asked_forces_answer(monkeypatch):
     assert r.status_code == 200
     body = r.json()
     assert "Any rash?" not in body["reply"]
-    assert body["agent"] is None
+    assert body["agent"] == "symptom"
+    assert body["state"]["awaiting"] is None
 
 
 def test_new_topic_resets_old_complaint(monkeypatch):
@@ -256,3 +261,57 @@ def test_first_aid_steps_are_punctuated(monkeypatch):
     r = client.post("/v1/turn", json=_base_turn(input="mild fever"), headers=H)
     assert r.status_code == 200
     assert "Drink water. Rest." in r.json()["reply"]
+
+
+def test_followup_does_not_repeat_previous_advice(monkeypatch):
+    monkeypatch.setattr(orch_mod, "route", lambda _x: "symptom")
+    monkeypatch.setattr(
+        symptom_mod,
+        "groq_json",
+        lambda *_a, **_kw: _sym_out(first_aid=["Drink plenty of water.", "Gargle with warm salt water."], warning_signs=None, when=None),
+    )
+    r = client.post(
+        "/v1/turn",
+        json=_base_turn(
+            input="I have cough too",
+            agent="symptom",
+            state={"complaint": "fever", "advice_given": ["Drink plenty of water."], "awaiting": None},
+        ),
+        headers=H,
+    )
+    assert r.status_code == 200
+    reply = r.json()["reply"]
+    assert "Gargle with warm salt water." in reply
+    assert "Drink plenty of water." not in reply
+
+
+def test_see_doctor_without_family_doctor_has_no_booking_offer(monkeypatch):
+    monkeypatch.setattr(orch_mod, "route", lambda _x: "symptom")
+    monkeypatch.setattr(
+        symptom_mod,
+        "groq_json",
+        lambda *_a, **_kw: _sym_out(severity="SEE_DOCTOR", when="today", warning_signs=None),
+    )
+    r_no = client.post("/v1/turn", json=_base_turn(input="my knee hurts", patient_context=""), headers=H)
+    assert r_no.status_code == 200
+    assert r_no.json()["confirm"] is None
+    assert "Please see a doctor" in r_no.json()["reply"]
+
+    r_yes = client.post("/v1/turn", json=_base_turn(input="my knee hurts", patient_context="Family doctor: Dr. Rao"), headers=H)
+    assert r_yes.status_code == 200
+    assert r_yes.json()["confirm"]["action"] == "book"
+
+
+def test_question_with_drug_word_is_dropped_and_answered(monkeypatch):
+    monkeypatch.setattr(orch_mod, "route", lambda _x: "symptom")
+    monkeypatch.setattr(
+        symptom_mod,
+        "groq_json",
+        lambda *_a, **_kw: _sym_out(action="ask", question="Did you take paracetamol?", warning_signs=None, when=None),
+    )
+    r = client.post("/v1/turn", json=_base_turn(input="I have fever"), headers=H)
+    assert r.status_code == 200
+    body = r.json()
+    assert "paracetamol" not in body["reply"].lower()
+    assert "?" not in body["reply"]
+    assert body["state"]["awaiting"] is None

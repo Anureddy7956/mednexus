@@ -28,6 +28,9 @@ def run_turn(t: TurnIn) -> TurnOut:
         agent_name = route(t.input)
     elif t.agent == "symptom" and t.state.get("awaiting"):
         agent_name = "symptom"
+    elif t.agent == "symptom":
+        routed = route(t.input)
+        agent_name = "symptom" if routed == "symptom" else routed
     else:
         agent_name = route(t.input)
 
