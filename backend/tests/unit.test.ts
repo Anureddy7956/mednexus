@@ -3,6 +3,7 @@ import { phoneKey } from '../src/config/env';
 import { parseReportText } from '../src/services/reportParser';
 import { doseInstant, formatIstTime, istDayStart } from '../src/services/schedule';
 import { detectRedFlag } from '../src/services/triage';
+import { matchStrip } from '../src/services/stripMatch';
 import { say } from '../src/services/voiceText';
 
 describe('reportParser', () => {
@@ -55,5 +56,30 @@ describe('voiceText', () => {
     expect(kn).toContain('Dr. Rao');
     expect(kn).toContain('ನಾಳೆ');
     expect(say('notBooked', 'fr')).toBe("Okay, I won't book it.");
+  });
+});
+
+describe('matchStrip', () => {
+  const meds = [
+    { id: 'm1', name: 'Amlodipine 5mg' },
+    { id: 'm2', name: 'Metformin 500mg' },
+  ];
+  it('matches exact medicine name in OCR text', () => {
+    expect(matchStrip({ text: 'AMLODIPINE TABLETS IP 5 mg' }, meds)).toEqual({ status: 'match', medicineId: 'm1' });
+  });
+  it('matches OCR typo within Levenshtein distance 2', () => {
+    expect(matchStrip({ text: 'AML0DIPINE 5MG' }, meds)).toEqual({ status: 'match', medicineId: 'm1' });
+  });
+  it('returns other when strip_name is known but not on patient list', () => {
+    expect(matchStrip({ text: 'Dolo 650', strip_name: 'Dolo 650' }, [meds[0]])).toEqual({ status: 'other', readName: 'Dolo 650' });
+  });
+  it('returns unreadable on empty text or equal tie', () => {
+    expect(matchStrip({ text: '' }, meds)).toEqual({ status: 'unreadable' });
+    expect(
+      matchStrip({ text: 'Amlodipine and Metformin' }, [
+        { id: 'a', name: 'Amlodipine' },
+        { id: 'b', name: 'Metformin1' },
+      ]),
+    ).toEqual({ status: 'unreadable' });
   });
 });

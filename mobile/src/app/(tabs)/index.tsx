@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EmptyState, ErrorBanner, HeaderIcons } from '@/components/feedback';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { LiveScan } from '@/components/LiveScan';
 import { Screen } from '@/components/Screen';
 import { Button, Card, Row, tap } from '@/components/ui';
 import type { Dose } from '@/data/types';
@@ -55,14 +56,15 @@ export default function SimpleMode() {
   const micLabel = listening ? t('listening') : speaking ? t('speakingTapToTalk') : t('pressAndSpeak');
 
   return (
-    <Screen
-      header={
-        <>
-          <LanguagePicker />
-          <HeaderIcons />
-        </>
-      }
-    >
+    <View style={{ flex: 1 }}>
+      <Screen
+        header={
+          <>
+            <LanguagePicker />
+            <HeaderIcons />
+          </>
+        }
+      >
       <Text style={type.h1} numberOfLines={2}>{t('greeting')}, {firstName}</Text>
       <ErrorBanner error={doses.error} onRetry={doses.refresh} />
 
@@ -161,7 +163,7 @@ export default function SimpleMode() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${t('show')}. ${t('showHint')}`}
-          onPress={() => router.push('/camera')}
+          onPress={() => void conv.openCamera('STRIP')}
           style={({ pressed }) => [styles.bigTile, styles.showTile, pressed && { opacity: 0.8 }]}
         >
           <Ionicons name="camera-outline" size={34} color={colors.info} />
@@ -178,7 +180,11 @@ export default function SimpleMode() {
           <Text style={[styles.tileTitle, { color: colors.white }]}>{t('help')}</Text>
         </Pressable>
       </Row>
-    </Screen>
+      </Screen>
+      {conv.state === 'camera' && conv.pendingCamera && (
+        <LiveScan kind={conv.pendingCamera} lang={lang} onResult={conv.onCameraResult} onCancel={conv.cancelCamera} />
+      )}
+    </View>
   );
 }
 

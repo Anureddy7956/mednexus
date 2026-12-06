@@ -8,6 +8,7 @@ import { assertAccess, targetPatient } from '../services/access';
 import { aiOcr, aiTranscribe, AiUnavailable } from '../services/aiClient';
 import { METRIC_FOR, parseReportText } from '../services/reportParser';
 import { objectUrl, putObject, readObject } from '../services/storage';
+import { matchStrip } from '../services/stripMatch';
 
 export const reportsRouter = Router();
 
@@ -51,9 +52,9 @@ reportsRouter.post('/reports', upload(IMAGE_TYPES, 10).single('file'), async (re
       const ocr = await aiOcr(req.file.buffer, req.file.mimetype, kind);
       ocrText = ocr.text;
       if (kind === 'STRIP') {
-        const meds = await prisma.medicine.findMany({ where: { patientId, active: true } });
-        const hay = `${ocr.strip_name ?? ''} ${ocr.text}`.toLowerCase();
-        const match = meds.find((m) => hay.includes(m.name.toLowerCase().split(/[\s(]/)[0]));
+        const meds = await prisma.medicine.findMany({ where: { patientId, active: true }, select: { id: true, name: true, dose: true, times: true } });
+        const matched = matchStrip(ocr, meds);
+        const match = matched.status === 'match' ? meds.find((m) => m.id === matched.medicineId) : undefined;
         title = `Medicine strip: ${ocr.strip_name ?? 'unknown'}`;
         note = match
           ? `Yes, this is your ${match.name}. Take ${match.dose} at ${match.times.join(', ')}.`
@@ -95,6 +96,24 @@ reportsRouter.post('/reports', upload(IMAGE_TYPES, 10).single('file'), async (re
     });
   }
   res.status(201).json({ ...report, imageUrl: await objectUrl(report.imageKey) });
+});
+
+/** Live strip scan: reads frame without storing it or creating a Report row. */
+reportsRouter.post('/scan/strip', upload(IMAGE_TYPES, 10).single('file'), async (req, res) => {
+  const user = me(req);
+  if (!req.file) throw badRequest('Attach an image');
+  const pid = typeof req.body?.patientId === 'string' ? req.body.patientId : typeof req.query.patientId === 'string' ? req.query.patientId : undefined;
+  const patientId = pid ?? user.id;
+  await assertAccess(user, patientId, 'reports.scan');
+
+  const meds = await prisma.medicine.findMany({ where: { patientId, active: true }, select: { id: true, name: true } });
+  try {
+    const ocr = await aiOcr(req.file.buffer, req.file.mimetype, 'STRIP');
+    return res.json(matchStrip(ocr, meds));
+  } catch (e) {
+    if (e instanceof AiUnavailable) return res.json({ status: 'unreadable' });
+    throw e;
+  }
 });
 
 reportsRouter.get('/reports', async (req, res) => {

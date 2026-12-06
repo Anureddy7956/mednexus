@@ -217,3 +217,28 @@ describe('voice turn', () => {
     expect(r.status).toBe(400);
   });
 });
+
+describe('live strip scan', () => {
+  it('returns unreadable when AI is unavailable and creates no Report row', async () => {
+    const t = await login('+919100000095');
+    const before = await prisma.report.count();
+    const r = await request(app)
+      .post('/v1/scan/strip')
+      .set(auth(t))
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), { filename: 'frame.jpg', contentType: 'image/jpeg' });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ status: 'unreadable' });
+    expect(await prisma.report.count()).toBe(before);
+  });
+
+  it('returns 403 when scanning for a patient without consent', async () => {
+    const patient = await login('+919100000096');
+    const stranger = await login('+919100000097');
+    const me = await request(app).get('/v1/me').set(auth(patient));
+    const r = await request(app)
+      .post(`/v1/scan/strip?patientId=${me.body.id}`)
+      .set(auth(stranger))
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), { filename: 'frame.jpg', contentType: 'image/jpeg' });
+    expect(r.status).toBe(403);
+  });
+});

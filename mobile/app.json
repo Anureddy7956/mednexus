@@ -37,6 +37,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "MedNexus uses the camera to read your medicine strips and reports."
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "MedNexus uses the camera to capture medical reports, medicine strips and symptoms for your doctor.",

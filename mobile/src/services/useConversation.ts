@@ -152,6 +152,20 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
     [lang, router, t, voice],
   );
 
+  const openCamera = useCallback(
+    async (kind: CameraKind) => {
+      loopIdRef.current += 1;
+      activeRef.current = false;
+      awaitingYesNoRef.current = false;
+      setError(null);
+      stopSpeaking();
+      await voice.cancel();
+      setPendingCamera(kind);
+      setState('camera');
+    },
+    [voice],
+  );
+
   const onCameraResult = useCallback(
     async (cameraResult: CameraResult) => {
       setPendingCamera(null);
@@ -202,6 +216,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
     stopAll,
     onCameraResult,
     cancelCamera,
+    openCamera,
     bookFallback,
   };
 }
