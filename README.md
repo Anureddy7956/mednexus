@@ -44,17 +44,22 @@ To try the doctor dashboard, sign in as `+919000000001`.
 ## Tests
 
 ```bash
-cd backend && npm test               # 16 API + unit tests (uses a separate mednexus_test database)
+cd backend && npm test               # 17 API + unit tests (uses a separate mednexus_test database)
 cd ai-service && .venv/bin/pytest    # 5 tests
 cd mobile && npm test && npm run typecheck && npm run lint
 ```
+
+## Share it with the team (hosted)
+
+The server runs on Render (free plan) and teammates install an Android APK built with EAS.
+Step by step: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 ## Before production
 
 | Item | Why | Where |
 |---|---|---|
-| Set `AUTH_DEV_LOGIN=false` and configure Firebase phone OTP | Dev login has no OTP | `backend/.env`, mobile sign-in |
-| Set `S3_BUCKET` | Images are on local disk in dev | `backend/.env` |
+| Set `AUTH_DEV_LOGIN=false` and configure Firebase phone OTP | Dev login has no OTP (the hosted test build limits it to `DEMO_LOGIN_PHONES`) | `backend/.env`, mobile sign-in |
+| Set `S3_BUCKET` | Images are on local disk in dev, in Postgres on the free host | `backend/.env` |
 | Run `npm run worker` as its own process | Jobs run inside the API in dev | deployment |
 | SMS provider for emergency contacts who don't have the app | SOS currently alerts app users only | `backend/src/modules/sos.ts` |
 | Development build (`eas build`) for push notifications | Expo Go cannot receive FCM pushes | mobile |

@@ -20,7 +20,9 @@ lockerRouter.post('/locker/share', async (req, res) => {
   const token = randomBytes(24).toString('base64url');
   const expiresAt = new Date(Date.now() + TTL_MIN * 60000);
   const row = await prisma.shareToken.create({ data: { patientId, tokenHash: hash(token), expiresAt } });
-  res.status(201).json({ id: row.id, url: `${env.PUBLIC_BASE_URL}/share/${token}`, expiresAt });
+  // PUBLIC_BASE_URL in production; in development, the address the phone used to reach us.
+  const base = env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
+  res.status(201).json({ id: row.id, url: `${base}/share/${token}`, expiresAt });
 });
 
 lockerRouter.post('/locker/share/:id/revoke', async (req, res) => {

@@ -10,7 +10,8 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"
-    gemini_fallback_model: str = "gemini-3.7-flash"  # tried when the main model is overloaded
+    gemini_fallback_model: str = "gemini-3.5-flash"  # tried when the main model is overloaded
+    gemini_thinking_level: str = "LOW"  # LOW = fast, short answers (spoken aloud); MEDIUM/HIGH = slower
     internal_secret: str = ""  # shared with the Node backend; the mobile app never calls this service
     whisper_model: str = "small"  # used only if faster-whisper is installed
     use_paddleocr: bool = False  # set true after `pip install paddleocr paddlepaddle`

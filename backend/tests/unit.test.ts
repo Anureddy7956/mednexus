@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { phoneKey } from '../src/config/env';
 import { parseReportText } from '../src/services/reportParser';
 import { doseInstant, formatIstTime, istDayStart } from '../src/services/schedule';
 import { detectRedFlag } from '../src/services/triage';
@@ -36,5 +37,13 @@ describe('triage', () => {
     expect(detectRedFlag('sudden chest pain')).toBe('chest pain');
     expect(detectRedFlag('ಎದೆ ನೋವು')).toBe('chest pain');
     expect(detectRedFlag('mild cough')).toBeNull();
+  });
+});
+
+describe('phoneKey (test-team allow-list)', () => {
+  it('matches the same Indian number written different ways', () => {
+    expect(phoneKey('+91 97400 66913')).toBe('9740066913');
+    expect(phoneKey('9740066913')).toBe('9740066913');
+    expect(phoneKey('+91-9740066913')).toBe(phoneKey('919740066913'));
   });
 });

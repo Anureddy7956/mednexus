@@ -46,19 +46,33 @@ class GeminiLLM:
         s = settings()
         if not s.gemini_api_key:
             raise NotConfigured("GEMINI_API_KEY is not set")
-        self.client = genai.Client(api_key=s.gemini_api_key)
+        from google.genai import types
+
+        # 20 s per attempt and no hidden SDK retries: _generate() decides when to try the fallback
+        # model, so the total wait stays under the backend's 50 s limit.
+        self.client = genai.Client(
+            api_key=s.gemini_api_key,
+            http_options=types.HttpOptions(timeout=20000, retry_options=types.HttpRetryOptions(attempts=1)),
+        )
         self.models = [m for m in (s.gemini_model, s.gemini_fallback_model) if m]
+        self.thinking_level = s.gemini_thinking_level
 
     def _generate(self, contents, config):
         """Try the main model, then the fallback if Google reports overload/rate limits."""
-        from google.genai import errors
+        from google.genai import errors, types
 
         last: Exception | None = None
         for model in self.models:
             try:
+                if self.thinking_level and config.thinking_config is None:
+                    config.thinking_config = types.ThinkingConfig(thinking_level=self.thinking_level)
                 return self.client.models.generate_content(model=model, contents=contents, config=config)
             except errors.APIError as e:
-                if e.code not in (429, 500, 503):
+                if e.code not in (429, 500, 503, 504):
+                    raise
+                last = e
+            except Exception as e:  # network timeout
+                if "timeout" not in type(e).__name__.lower() and "timed out" not in str(e).lower():
                     raise
                 last = e
         assert last is not None
@@ -102,7 +116,8 @@ class GeminiLLM:
             [types.Part.from_bytes(data=audio, mime_type=mime), STT_PROMPT.format(lang=LANG_NAMES.get(lang, "English"))],
             types.GenerateContentConfig(temperature=0),
         )
-        return (resp.text or "").strip()
+        text = (resp.text or "").strip()
+        return "" if text.strip(" .").upper() == "NO_SPEECH" else text
 
 
 _llm: Optional[LLM] = None

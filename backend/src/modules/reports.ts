@@ -7,7 +7,7 @@ import { me } from '../middleware/auth';
 import { assertAccess, targetPatient } from '../services/access';
 import { aiOcr, aiTranscribe, AiUnavailable } from '../services/aiClient';
 import { METRIC_FOR, parseReportText } from '../services/reportParser';
-import { objectUrl, putObject, readLocalObject } from '../services/storage';
+import { objectUrl, putObject, readObject } from '../services/storage';
 
 export const reportsRouter = Router();
 
@@ -103,16 +103,16 @@ reportsRouter.get('/reports', async (req, res) => {
   res.json(await Promise.all(reports.map(async (r) => ({ ...r, ocrText: undefined, imageUrl: await objectUrl(r.imageKey) }))));
 });
 
-/** Local-dev file serving, with the same consent check as everything else. */
+/** Serves images kept in db or local storage, with the same consent check as everything else. */
 reportsRouter.get('/files/patients/:patientId/:file', async (req, res) => {
   const patientId = String(req.params.patientId);
   await assertAccess(me(req), patientId, 'reports.image');
   const key = `patients/${patientId}/${String(req.params.file)}`;
-  const buf = await readLocalObject(key).catch(() => {
+  const { buf, mime } = await readObject(key).catch(() => {
     throw notFound();
   });
   res.setHeader('Cache-Control', 'private, max-age=600');
-  res.type('jpg').send(buf);
+  res.type(mime).send(buf);
 });
 
 /** Speech-to-text for Simple Mode (Whisper in the AI service). */

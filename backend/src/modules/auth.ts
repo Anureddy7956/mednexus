@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { env } from '../config/env';
+import { env, phoneKey } from '../config/env';
 import { badRequest, HttpError } from '../lib/errors';
 import { verifyFirebaseToken } from '../lib/firebase';
 import { prisma } from '../lib/prisma';
@@ -15,14 +15,22 @@ const phone = z
   .transform((s) => s.replace(/[\s-]/g, ''))
   .pipe(z.string().regex(/^\+?\d{10,14}$/, 'Enter a valid phone number'));
 
-/** DEVELOPMENT ONLY: sign in with a phone number, no OTP. Disabled unless AUTH_DEV_LOGIN=true. */
+/**
+ * Phone-only sign-in, no OTP. Disabled unless AUTH_DEV_LOGIN=true.
+ * On a public server it is limited to DEMO_LOGIN_PHONES (the test team); use Firebase OTP for real users.
+ */
 authRouter.post('/dev-login', limiter, async (req, res) => {
   if (!env.AUTH_DEV_LOGIN) throw new HttpError(404, 'Not found');
   const body = z.object({ phone, name: z.string().trim().min(1).max(80).optional() }).parse(req.body);
+  const key = phoneKey(body.phone);
+  if (env.DEMO_LOGIN_PHONES.length && !env.DEMO_LOGIN_PHONES.includes(key) && !env.DEMO_DOCTOR_PHONES.includes(key)) {
+    throw new HttpError(403, 'This number is not on the MedNexus test list. Ask the team to add it.', 'not_invited');
+  }
+  const doctor = env.DEMO_DOCTOR_PHONES.includes(key) ? { role: 'DOCTOR' as const, doctorVerified: true } : {};
   const user = await prisma.user.upsert({
     where: { phone: body.phone },
-    update: {},
-    create: { phone: body.phone, name: body.name ?? 'New user' },
+    update: doctor,
+    create: { phone: body.phone, name: body.name ?? 'New user', ...doctor },
   });
   res.json({ token: signAppToken(user.id), user });
 });

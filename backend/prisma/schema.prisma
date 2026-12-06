@@ -298,3 +298,11 @@ model AuditLog {
 
   @@index([patientId, createdAt])
 }
+
+/// Uploaded images when STORAGE=db (hosts without a persistent disk). Same keys as S3/local storage.
+model StoredFile {
+  key       String   @id
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}

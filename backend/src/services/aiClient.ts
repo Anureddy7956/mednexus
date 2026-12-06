@@ -30,13 +30,14 @@ export interface ChatAiResult {
   risk: 'CRITICAL' | 'MODERATE' | 'LOW' | null;
 }
 
+// 50 s: under the phone's 60 s limit, so the user always gets a reply (or the honest fallback).
 export const aiChat = (body: {
   lang: string;
   messages: { role: 'user' | 'assistant'; text: string }[];
   input: string;
   patient_context: string;
 }) =>
-  call<ChatAiResult>('/v1/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  call<ChatAiResult>('/v1/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 50000);
 
 function form(file: Buffer, mime: string, name: string, extra: Record<string, string> = {}) {
   const fd = new FormData();
@@ -54,3 +55,14 @@ export const aiOcr = (file: Buffer, mime: string, kind: string) =>
 
 export const aiTranscribe = (file: Buffer, mime: string, lang: string) =>
   call<{ text: string; engine: string }>('/v1/stt', { method: 'POST', body: form(file, mime, 'audio.m4a', { lang }) }, 60000);
+
+/**
+ * Free hosts put idle services to sleep and take ~1 minute to wake one. While this API is awake
+ * (someone is using the app), ping the AI service every 10 minutes so the first question is fast.
+ */
+export function keepAiAwake(intervalMs = 10 * 60 * 1000) {
+  if (!env.AI_SERVICE_URL) return;
+  const ping = () => fetch(`${env.AI_SERVICE_URL}/health`, { signal: AbortSignal.timeout(90000) }).catch(() => {});
+  void ping();
+  setInterval(ping, intervalMs).unref();
+}

@@ -45,7 +45,9 @@ export function useVoiceInput() {
     try {
       const type = Platform.OS === 'web' ? 'audio/webm' : 'audio/m4a';
       const res = await api.upload<{ text: string }>('/v1/stt', { uri, name: Platform.OS === 'web' ? 'voice.webm' : 'voice.m4a', type });
-      return res.text.trim();
+      const text = res.text.trim();
+      if (!text) throw new ApiError("I didn't catch that. Press the mic, speak clearly, then press again.", 0, 'empty');
+      return text;
     } finally {
       setState('idle');
     }

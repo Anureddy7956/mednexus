@@ -51,11 +51,16 @@
       ],
       "expo-font",
       "expo-secure-store",
-      "expo-audio"
+      "expo-audio",
+      "expo-asset",
+      "expo-status-bar"
     ],
     "scheme": "mednexus",
     "experiments": {
       "typedRoutes": true
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

@@ -31,4 +31,8 @@ Do not interpret, summarise or add anything. If the image is not readable, retur
 title: a 2-5 word name for the document (e.g. "Lipid profile", "Blood sugar report").
 strip_name: for a medicine strip, the brand/generic name and strength printed on it; otherwise null."""
 
-STT_PROMPT = "Transcribe this audio exactly as spoken. The speaker may use {lang} or mix it with English. Return only the transcript."
+STT_PROMPT = (
+    "Transcribe this audio exactly as spoken. The speaker may use {lang} or mix it with English. "
+    "Return only the transcript. Do not guess or invent words: if there is no clear human speech "
+    "(silence, noise, music, a tone), return exactly NO_SPEECH."
+)

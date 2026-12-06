@@ -1,0 +1,93 @@
+# Render Blueprint: the whole MedNexus server side on Render's free plan.
+# Render → New → Blueprint → pick this repo. See docs/DEPLOY.md for the full steps.
+#
+# Free-plan limits to know (render.com/docs/free):
+#   - web services sleep after 15 min without traffic; the first request then takes ~1 minute
+#   - free Postgres is deleted 30 days after creation (move DATABASE_URL to a paid/other DB before then)
+#   - free Key Value (Redis) loses its data on restart (only used for reminder scheduling, rebuilt on boot)
+
+services:
+  # Node API: everything the phone talks to.
+  - type: web
+    name: mednexus-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npx prisma generate
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mednexus-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: mednexus-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      # Phone-only sign-in, limited to the numbers below. Replace with Firebase OTP for real users.
+      - key: AUTH_DEV_LOGIN
+        value: "true"
+      - key: DEMO_LOGIN_PHONES # comma-separated team numbers, e.g. +919740066913,+919845012345
+        sync: false
+      - key: DEMO_DOCTOR_PHONES # numbers that should act as verified doctors (optional)
+        sync: false
+      - key: AI_SERVICE_URL # the mednexus-ai URL, e.g. https://mednexus-ai.onrender.com (set after first deploy)
+        sync: false
+      - key: AI_SERVICE_SECRET
+        fromService:
+          type: web
+          name: mednexus-ai
+          envVarKey: INTERNAL_SECRET
+      - key: STORAGE # images go in Postgres: free web services have no persistent disk
+        value: db
+      - key: RUN_WORKER # medicine reminders run inside the API (free plan has no background workers)
+        value: "true"
+
+  # Python AI service: Gemini chat, report OCR, speech-to-text. Only the API calls it (shared secret).
+  - type: web
+    name: mednexus-ai
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: ai-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.5-flash
+      - key: GEMINI_THINKING_LEVEL
+        value: LOW
+      - key: INTERNAL_SECRET
+        generateValue: true
+
+  # Redis for the reminder queue (BullMQ needs noeviction).
+  - type: keyvalue
+    name: mednexus-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # internal connections only
+
+databases:
+  - name: mednexus-db
+    plan: free
+    region: singapore
+    databaseName: mednexus
+    user: mednexus
+    ipAllowList: [] # internal connections only
