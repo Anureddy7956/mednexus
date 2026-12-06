@@ -59,3 +59,18 @@ def test_rejects_oversized_upload():
     big = b"0" * (10 * 1024 * 1024 + 10)
     r = client.post("/v1/ocr", files={"file": ("a.jpg", big, "image/jpeg")}, headers=H)
     assert r.status_code == 413
+
+
+def test_stt_sends_gemini_supported_mime():
+    seen = {}
+
+    class Rec(FakeLLM):
+        def transcribe(self, audio, mime, lang):
+            seen["mime"] = mime
+            return "my knee hurts"
+
+    set_llm(Rec())
+    r = client.post("/v1/stt", files={"file": ("voice.m4a", b"fake", "audio/m4a")}, data={"lang": "en"}, headers=H)
+    assert r.status_code == 200
+    assert r.json()["text"] == "my knee hurts"
+    assert seen["mime"] == "audio/mp4"

@@ -111,6 +111,28 @@ async def ocr(file: UploadFile = File(...), kind: str = Form("REPORT")):
     return {**r.model_dump(), "engine": "gemini"}
 
 
+# Phones label recordings with types Gemini rejects (it accepts wav, mp3, aiff, aac, ogg, flac,
+# and mp4/m4a only as audio/mp4). Map the common phone/browser labels to ones it takes.
+GEMINI_AUDIO_MIME = {
+    "audio/m4a": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/mp4a-latm": "audio/mp4",
+    "audio/mpeg4": "audio/mp4",
+    "video/mp4": "audio/mp4",
+    "application/octet-stream": "audio/mp4",
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/mpeg": "audio/mp3",
+    "audio/x-aac": "audio/aac",
+    "audio/3gpp": "audio/aac",
+}
+
+
+def gemini_audio_mime(content_type: str | None) -> str:
+    base = (content_type or "").split(";")[0].strip().lower()
+    return GEMINI_AUDIO_MIME.get(base, base or "audio/mp4")
+
+
 @app.post("/v1/stt", dependencies=[Depends(internal_only)])
 async def stt(file: UploadFile = File(...), lang: str = Form("en")):
     audio = await _read(file, MAX_AUDIO)
@@ -119,7 +141,8 @@ async def stt(file: UploadFile = File(...), lang: str = Form("en")):
         return {"text": text, "engine": "whisper"}
     llm = llm_or_503()
     try:
-        return {"text": llm.transcribe(audio, file.content_type or "audio/m4a", lang), "engine": "gemini"}
+        mime = gemini_audio_mime(file.content_type)
+        return {"text": llm.transcribe(audio, mime, lang), "engine": "gemini"}
     except Exception:
-        log.exception("stt failed")
+        log.exception("stt failed (received %s, sent %s)", file.content_type, gemini_audio_mime(file.content_type))
         raise HTTPException(status_code=502, detail="model error")
