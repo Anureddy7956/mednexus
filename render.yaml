@@ -75,6 +75,10 @@ services:
         value: gemini-3.5-flash
       - key: GEMINI_THINKING_LEVEL
         value: LOW
+      - key: GROQ_API_KEY # speech-to-text (Groq Whisper); free key at https://console.groq.com/keys
+        sync: false
+      - key: GROQ_STT_MODEL
+        value: whisper-large-v3
       - key: INTERNAL_SECRET
         generateValue: true
 

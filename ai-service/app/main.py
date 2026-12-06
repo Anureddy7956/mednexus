@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from .config import settings
 from .engines import paddle_ocr, whisper_transcribe
+from .groq_stt import GroqError, groq_configured, groq_transcribe
 from .llm import Action, ChatResult, NotConfigured, get_llm
 
 logging.basicConfig(level=logging.INFO)
@@ -39,7 +40,7 @@ def llm_or_503():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "gemini": bool(settings().gemini_api_key)}
+    return {"ok": True, "gemini": bool(settings().gemini_api_key), "groq": bool(settings().groq_api_key)}
 
 
 class Turn(BaseModel):
@@ -139,6 +140,11 @@ async def stt(file: UploadFile = File(...), lang: str = Form("en")):
     text = whisper_transcribe(audio, lang)
     if text is not None:
         return {"text": text, "engine": "whisper"}
+    if groq_configured():
+        try:
+            return {"text": groq_transcribe(audio, file.content_type, lang), "engine": "groq"}
+        except GroqError as e:
+            log.warning("groq stt failed, trying Gemini: %s", e)
     llm = llm_or_503()
     try:
         mime = gemini_audio_mime(file.content_type)

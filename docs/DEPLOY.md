@@ -36,6 +36,7 @@ git add -A && git commit -m "Deploy setup" && git push
    | Setting | What to enter |
    |---|---|
    | `GEMINI_API_KEY` | your Gemini key (from https://aistudio.google.com/apikey) |
+   | `GROQ_API_KEY` | your Groq key (from https://console.groq.com/keys): voice input uses Groq Whisper, Gemini only as a fallback |
    | `DEMO_LOGIN_PHONES` | your team's numbers, separated by commas, e.g. `+919740066913,+919845012345` |
    | `DEMO_DOCTOR_PHONES` | numbers that should act as **doctors** (they can sign in too), e.g. `+919900011122`. You can leave it empty. |
    | `AI_SERVICE_URL` | enter `https://mednexus-ai-us.onrender.com` for now (you'll check it in step 5) |

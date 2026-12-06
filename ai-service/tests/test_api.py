@@ -74,3 +74,52 @@ def test_stt_sends_gemini_supported_mime():
     assert r.status_code == 200
     assert r.json()["text"] == "my knee hurts"
     assert seen["mime"] == "audio/mp4"
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status_code, self._body, self.text = status, body, str(body)
+
+    def json(self):
+        return self._body
+
+
+def _with_groq(monkeypatch, resp):
+    import app.groq_stt as g
+
+    sent = {}
+
+    def fake_post(url, headers, data, files, timeout):
+        sent.update(url=url, data=data, name=files["file"][0])
+        return resp
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    settings.cache_clear()
+    monkeypatch.setattr(g.httpx, "post", fake_post)
+    return sent
+
+
+def test_stt_uses_groq_when_configured(monkeypatch):
+    sent = _with_groq(monkeypatch, _Resp(200, {"text": " nanna mandi novu "}))
+    try:
+        r = client.post("/v1/stt", files={"file": ("voice.m4a", b"fake", "audio/m4a")}, data={"lang": "kn"}, headers=H)
+    finally:
+        monkeypatch.delenv("GROQ_API_KEY")
+        settings.cache_clear()
+    assert r.status_code == 200
+    assert r.json() == {"text": "nanna mandi novu", "engine": "groq"}
+    assert sent["data"]["language"] == "kn"
+    assert sent["data"]["model"] == "whisper-large-v3"
+    assert sent["name"] == "voice.m4a"
+
+
+def test_stt_falls_back_to_gemini_when_groq_fails(monkeypatch):
+    _with_groq(monkeypatch, _Resp(429, {"error": "rate limited"}))
+    set_llm(FakeLLM())
+    try:
+        r = client.post("/v1/stt", files={"file": ("voice.m4a", b"fake", "audio/m4a")}, headers=H)
+    finally:
+        monkeypatch.delenv("GROQ_API_KEY")
+        settings.cache_clear()
+    assert r.status_code == 200
+    assert r.json()["engine"] == "gemini"
