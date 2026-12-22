@@ -2,7 +2,10 @@ import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router/stack';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { UpdateBanner } from '@/components/UpdateBanner';
+import { useAppUpdate } from '@/hooks/useAppUpdate';
 import { AppProvider, useApp } from '@/state/AppContext';
+import { getUiMode } from '@/state/uiMode';
 import { colors } from '@/theme';
 
 function RootStack() {
@@ -31,12 +34,18 @@ function RootStack() {
   );
 }
 
+function UpdateLayer() {
+  const update = useAppUpdate();
+  return <UpdateBanner state={update} mode={getUiMode()} />;
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
         <StatusBar style="dark" />
         <RootStack />
+        <UpdateLayer />
       </AppProvider>
     </SafeAreaProvider>
   );
