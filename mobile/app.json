@@ -64,20 +64,6 @@
     "scheme": "mednexus",
     "experiments": {
       "typedRoutes": true
-    },
-    "runtimeVersion": {
-      "policy": "fingerprint"
-    },
-    "extra": {
-      "eas": {
-        "projectId": "d6d0b2a5-a839-4979-9869-3a4f86f8c61a"
-      }
-    },
-    "owner": "anyareddy",
-    "updates": {
-      "url": "https://u.expo.dev/d6d0b2a5-a839-4979-9869-3a4f86f8c61a",
-      "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
     }
   }
 }

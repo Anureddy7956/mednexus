@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ErrorBanner } from '@/components/feedback';
 import { LanguagePicker } from '@/components/LanguagePicker';
@@ -10,7 +10,6 @@ import { Button, Card, IconBadge, Pill, Row, SectionLabel, tap, type IconName } 
 import type { CaptureKind, Report } from '@/data/types';
 import { useApi } from '@/hooks/useApi';
 import { api, imageSource, qs } from '@/services/api';
-import { setUpdateBusy } from '@/services/appUpdate';
 import { formatDay } from '@/services/format';
 import { speak } from '@/services/speech';
 import { useApp } from '@/state/AppContext';
@@ -31,13 +30,6 @@ export default function SmartCamera() {
   const [kind, setKind] = useState<CaptureKind>('REPORT');
   const [uri, setUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const focused = useIsFocused();
-
-  // No update reload while the camera screen is open.
-  useEffect(() => {
-    setUpdateBusy('camera', focused);
-    return () => setUpdateBusy('camera', false);
-  }, [focused]);
   const [result, setResult] = useState<Report | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
