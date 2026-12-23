@@ -18,8 +18,9 @@ jobs:
     steps:
       - name: Ping database and health function
         run: |
+          # apikey header only: works with new sb_publishable_ keys and legacy anon JWTs.
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::notice::Supabase secrets not set yet."; exit 0
           fi
-          curl -fsS "$SUPABASE_URL/rest/v1/app_config?select=id" -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" > /dev/null
-          curl -fsS "$SUPABASE_URL/functions/v1/health" -H "Authorization: Bearer $SUPABASE_ANON_KEY"
+          curl -fsS "$SUPABASE_URL/rest/v1/app_config?select=id" -H "apikey: $SUPABASE_ANON_KEY" > /dev/null
+          curl -fsS "$SUPABASE_URL/functions/v1/health"
