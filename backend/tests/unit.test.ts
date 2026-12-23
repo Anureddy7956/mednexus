@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { phoneKey } from '../src/config/env';
+import { normalizePhone } from '../src/lib/phone';
 import { parseReportText } from '../src/services/reportParser';
 import { doseInstant, formatIstTime, istDayStart } from '../src/services/schedule';
 import { detectRedFlag } from '../src/services/triage';
@@ -83,3 +84,18 @@ describe('matchStrip', () => {
     ).toEqual({ status: 'unreadable' });
   });
 });
+
+describe('normalizePhone', () => {
+  it('gives every spelling of an Indian number the same +91 form', () => {
+    for (const p of ['9000000010', '+919000000010', '919000000010', '09000000010', '+91 90000-00010', ' 90000 00010 ']) {
+      expect(normalizePhone(p)).toBe('+919000000010');
+    }
+  });
+  it('keeps other country codes', () => {
+    expect(normalizePhone('+14155550123')).toBe('+14155550123');
+  });
+  it('rejects numbers that are too short or too long', () => {
+    for (const p of ['12345', '+91', '123456789012345', 'abc']) expect(normalizePhone(p)).toBeNull();
+  });
+});
+
