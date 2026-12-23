@@ -1,0 +1,23 @@
+{
+  "//": "The api function runs the existing Express + Prisma backend (backend/src) unchanged. Heavy optional services (Firebase, S3, Redis queues) are not configured on Supabase, so they are replaced by small stubs here.",
+  "unstable": ["sloppy-imports"],
+  "imports": {
+    "express": "npm:express@5.3.0",
+    "zod": "npm:zod@4.6.7",
+    "express-rate-limit": "npm:express-rate-limit@8.7.5",
+    "@prisma/adapter-pg": "npm:@prisma/adapter-pg@7.10.1",
+    "@prisma/client/": "npm:/@prisma/client@7.10.1/",
+    "pino-http": "npm:pino-http@11.0.0",
+    "multer": "npm:multer@2.5.0",
+    "jsonwebtoken": "npm:jsonwebtoken@9.0.3",
+    "helmet": "npm:helmet@8.3.0",
+    "cors": "npm:cors@2.8.6",
+    "dotenv/config": "./stubs/dotenv-config.ts",
+    "bullmq": "./stubs/bullmq.ts",
+    "firebase-admin/app": "./stubs/firebase-app.ts",
+    "firebase-admin/auth": "./stubs/firebase-auth.ts",
+    "firebase-admin/messaging": "./stubs/firebase-messaging.ts",
+    "@aws-sdk/client-s3": "./stubs/aws-s3.ts",
+    "@aws-sdk/s3-request-presigner": "./stubs/aws-presigner.ts"
+  }
+}
