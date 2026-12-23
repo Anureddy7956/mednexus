@@ -14,6 +14,16 @@
 // Optional secrets (synced from GitHub secrets by the Deploy workflow): AI_SERVICE_SECRET (voice
 // and chat; AI_SERVICE_URL defaults to the Render AI service), DEMO_LOGIN_PHONES / DEMO_DOCTOR_PHONES (extra test numbers, comma-separated).
 import express from "express";
+import process from "node:process";
+
+// Supabase's runtime has no process id; Prisma's id generator (cuid) reads it while loading.
+if (typeof process.pid !== "number") {
+  try {
+    Object.defineProperty(process, "pid", { value: 1, configurable: true });
+  } catch {
+    // Already defined and read-only: nothing to do.
+  }
+}
 
 const env = (k: string) => Deno.env.get(k)?.trim() ?? "";
 
@@ -46,11 +56,15 @@ const defaults: Record<string, string> = {
   PUBLIC_BASE_URL: env("SUPABASE_URL") ? `${env("SUPABASE_URL")}/functions/v1/api` : "",
 };
 // The lists above are merged on purpose; everything else only fills in what is unset.
+// Supabase's runtime does not allow Deno.env.set, so the bundle reads this object instead
+// (scripts/bundle-api.sh maps process.env in backend/src to it).
+const config: Record<string, string> = Deno.env.toObject();
 for (const [k, v] of Object.entries(defaults)) {
-  if (k.startsWith("DEMO_") || !env(k)) Deno.env.set(k, v);
+  if (k.startsWith("DEMO_") || !env(k)) config[k] = v;
 }
+(globalThis as { __MEDNEXUS_ENV__?: Record<string, string> }).__MEDNEXUS_ENV__ = config;
 
-// Imported after the environment is set: backend/src/config/env.ts reads it on import.
+// Imported after the config is set: backend/src/config/env.ts reads it on import.
 // backend.bundle.js is backend/src bundled by scripts/bundle-api.sh (run before deploy and tests).
 const { createApp } = await import("./backend.bundle.js");
 
