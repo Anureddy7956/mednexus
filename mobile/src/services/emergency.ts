@@ -30,3 +30,33 @@ export async function getEmergencyLocation(): Promise<{ lat: number; lng: number
 }
 
 export const mapsLink = (lat: number, lng: number) => `https://maps.google.com/?q=${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+/** The SOS text for family: who, where, and the emergency card. Sent from the phone's own SMS/WhatsApp. */
+export function sosMessage(p: {
+  name: string;
+  location?: { lat: number; lng: number } | null;
+  bloodGroup?: string | null;
+  allergies?: string[];
+  conditions?: string[];
+  doctor?: string | null;
+}): string {
+  const lines = [`SOS from ${p.name} (MedNexus). Please call or come now.`];
+  if (p.location) lines.push(`Location: ${mapsLink(p.location.lat, p.location.lng)}`);
+  if (p.bloodGroup) lines.push(`Blood group: ${p.bloodGroup}`);
+  if (p.allergies?.length) lines.push(`Allergies: ${p.allergies.join(', ')}`);
+  if (p.conditions?.length) lines.push(`Conditions: ${p.conditions.join(', ')}`);
+  if (p.doctor) lines.push(`Family doctor: ${p.doctor}`);
+  return lines.join('\n');
+}
+
+/** Android/iOS SMS link with several recipients and the message filled in. */
+export const smsLink = (phones: string[], body: string) =>
+  `sms:${phones.join(Platform.OS === 'ios' ? ',' : ';')}${Platform.OS === 'ios' ? '&' : '?'}body=${encodeURIComponent(body)}`;
+
+/** WhatsApp chat with one person, message filled in (numbers without +, with country code). */
+export const whatsappLink = (phone: string, body: string) => {
+  const digits = phone.replace(/\D/g, '');
+  const intl = digits.length === 10 ? `91${digits}` : digits;
+  return `whatsapp://send?phone=${intl}&text=${encodeURIComponent(body)}`;
+};
+

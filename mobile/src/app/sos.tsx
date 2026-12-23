@@ -1,13 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import * as Linking from 'expo-linking';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Row } from '@/components/ui';
 import { api } from '@/services/api';
-import { callNumber, getEmergencyLocation, NATIONAL_AMBULANCE, NATIONAL_EMERGENCY } from '@/services/emergency';
-import { speak, stopSpeaking } from '@/services/speech';
+import { fill } from '@/i18n';
+import { callNumber, getEmergencyLocation, NATIONAL_AMBULANCE, NATIONAL_EMERGENCY, smsLink, sosMessage, whatsappLink } from '@/services/emergency';
+import { speakAsync, stopSpeaking, useVoiceInput } from '@/services/speech';
+import { isStopWord } from '@/services/triage';
 import { useApp } from '@/state/AppContext';
 import { colors, radius, space, type } from '@/theme';
 
@@ -26,28 +29,62 @@ export default function SOS() {
   const [alerted, setAlerted] = useState(0);
   const [locState, setLocState] = useState<'ask' | 'sharing' | 'denied'>('ask');
   const [pulse] = useState(() => new Animated.Value(0));
+  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const calledRef = useRef(false);
+  const voice = useVoiceInput();
 
   const hospitalName = profile?.trustedHospitalName ?? 'Ambulance';
   const hospitalPhone = profile?.trustedHospitalPhone || NATIONAL_AMBULANCE;
   const contacts = profile?.emergencyContacts ?? [];
 
+  // Cancelling also blocks the countdown from calling (calledRef), while the reply is spoken.
+  const cancel = async () => {
+    if (calledRef.current) return;
+    calledRef.current = true;
+    void voice.cancel();
+    stopSpeaking();
+    await speakAsync(t('sosCancelled'), lang);
+    router.back();
+  };
+
   useEffect(() => {
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-    speak(`Calling ${hospitalName}`, lang);
+    // Spoken countdown in her language; saying "stop" cancels it. The call never waits for this.
+    void speakAsync(fill(t('sosCountdown'), { n: COUNTDOWN }), lang).then(() =>
+      calledRef.current
+        ? undefined
+        : voice.listen().then((heard) => {
+            if (heard && isStopWord(heard) && !calledRef.current) void cancel();
+          }, () => {}),
+    );
+    // Ask for location at once, so family gets it with the alert.
+    void getEmergencyLocation().then((loc) => {
+      if (loc) {
+        setLocation(loc);
+        setLocState('sharing');
+      } else setLocState('denied');
+    });
     const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.out(Easing.ease), useNativeDriver: true }));
     loop.start();
     return () => {
       loop.stop();
       stopSpeaking();
+      void voice.cancel();
     };
-  }, [hospitalName, lang, pulse]);
+    // Runs once when SOS opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const placeCall = async () => {
+    if (calledRef.current) return;
+    calledRef.current = true;
+    void voice.cancel();
+    stopSpeaking();
     setCalled(true);
     setLeft(0);
     // Alert family in parallel with the phone call; the call never waits for the network.
     api
-      .post<{ event: { id: string }; alerted: number }>('/v1/sos', {})
+      .post<{ event: { id: string }; alerted: number }>('/v1/sos', location ?? {})
       .then((r) => {
         setEventId(r.event.id);
         setAlerted(r.alerted);
@@ -56,6 +93,22 @@ export default function SOS() {
       .catch(() => setAlertStep('failed'));
     await callNumber(hospitalPhone);
   };
+
+  // Location arrived after the alert went out: add it to the event.
+  useEffect(() => {
+    if (eventId && location) api.post(`/v1/sos/${eventId}/location`, location).catch(() => {});
+  }, [eventId, location]);
+
+  const message = sosMessage({
+    name: profile?.name ?? 'MedNexus user',
+    location,
+    bloodGroup: profile?.bloodGroup,
+    allergies: profile?.allergies,
+    conditions: profile?.conditions,
+    doctor: profile?.familyDoctor?.name,
+  });
+  const openSms = () => Linking.openURL(smsLink(contacts.map((c) => c.phone), message)).catch(() => {});
+  const openWhatsApp = () => contacts[0] && Linking.openURL(whatsappLink(contacts[0].phone, message)).catch(() => openSms());
 
   useEffect(() => {
     if (called) return;
@@ -94,14 +147,23 @@ export default function SOS() {
           <Text style={styles.heroTitle}>{called ? `Calling ${hospitalName}…` : `Calling in ${left}…`}</Text>
           <Text style={styles.heroSub}>{profile?.trustedHospitalPhone ? `Your trusted hospital · ${NATIONAL_AMBULANCE} if no answer` : 'No trusted hospital set · calling 108'}</Text>
           {!called && (
-            <Row style={{ marginTop: space.lg, alignSelf: 'stretch' }}>
-              <Button label="Call now" icon="call" textColor={colors.danger} onPress={placeCall} style={styles.heroBtn} />
-              <Button label={t('cancel')} variant="outline" textColor={colors.white} onPress={() => router.back()} style={[styles.heroBtn, styles.heroBtnOutline]} />
-            </Row>
+            <>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('sosStop')} onPress={() => void cancel()} style={({ pressed }) => [styles.stop, pressed && { opacity: 0.85 }]}>
+                <Ionicons name="close-circle" size={40} color={colors.danger} />
+                <Text style={styles.stopText}>{t('sosStop')}</Text>
+              </Pressable>
+              <Button label="Call now" icon="call" variant="outline" textColor={colors.white} onPress={placeCall} style={[styles.heroBtn, styles.heroBtnOutline, { alignSelf: 'stretch', marginTop: space.md }]} />
+            </>
           )}
         </View>
 
         <View style={{ padding: space.lg, gap: space.md }}>
+          {contacts.length > 0 && (
+            <Row>
+              <Button label="SMS family" icon="chatbox-ellipses" tone="danger" onPress={openSms} style={{ flex: 1 }} />
+              <Button label="WhatsApp" icon="logo-whatsapp" tone="success" variant="soft" onPress={openWhatsApp} style={{ flex: 1 }} />
+            </Row>
+          )}
           {locState === 'sharing' ? (
             <StepRow state="done" text="Live location shared with family" />
           ) : locState === 'denied' ? (
@@ -176,6 +238,11 @@ const styles = StyleSheet.create({
   heroSub: { color: '#FFE1E1', fontSize: 14, marginTop: 4, textAlign: 'center' },
   heroBtn: { flex: 1, backgroundColor: colors.white },
   heroBtnOutline: { backgroundColor: 'transparent', borderColor: colors.white },
+  stop: {
+    marginTop: space.lg, alignSelf: 'stretch', minHeight: 88, borderRadius: radius.xl, backgroundColor: colors.white,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md,
+  },
+  stopText: { fontSize: 30, fontWeight: '900', color: colors.danger },
   eCard: { borderWidth: 2, borderColor: colors.danger, borderRadius: radius.lg, padding: space.lg, backgroundColor: colors.white },
   eGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: space.sm },
 });

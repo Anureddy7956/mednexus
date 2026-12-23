@@ -46,6 +46,9 @@ export function HeaderIcons() {
       <Pressable accessibilityLabel="My profile" onPress={() => router.push('/profile')} hitSlop={8} style={{ padding: 6 }}>
         <Ionicons name="person-circle-outline" size={26} color={colors.text} />
       </Pressable>
+      <Pressable accessibilityLabel="Settings" onPress={() => router.push('/settings')} hitSlop={8} style={{ padding: 6 }}>
+        <Ionicons name="settings-outline" size={24} color={colors.text} />
+      </Pressable>
     </Row>
   );
 }

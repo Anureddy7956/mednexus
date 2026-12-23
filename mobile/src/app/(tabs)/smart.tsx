@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { HeaderIcons } from '@/components/feedback';
 import { Screen } from '@/components/Screen';
 import { ChatView } from '@/components/smart/ChatView';
 import { DashboardView } from '@/components/smart/DashboardView';
@@ -9,7 +10,7 @@ import { useApp } from '@/state/AppContext';
 /** Smart Mode — chat + dashboard for literate users. */
 export default function SmartMode() {
   const { t } = useApp();
-  const [tab, setTab] = useState<'chat' | 'dashboard'>('chat');
+  const [tab, setTab] = useState<'chat' | 'dashboard'>('dashboard');
   return (
     <Screen
       scroll={false}
@@ -26,6 +27,7 @@ export default function SmartMode() {
             />
           </View>
           <SOSChip />
+          <HeaderIcons />
         </>
       }
       contentStyle={{ paddingBottom: 0 }}

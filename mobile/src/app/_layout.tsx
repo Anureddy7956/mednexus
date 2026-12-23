@@ -23,6 +23,7 @@ function RootStack() {
         <Stack.Screen name="profile" />
         <Stack.Screen name="medicines" />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" />

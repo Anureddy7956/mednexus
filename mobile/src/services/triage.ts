@@ -16,3 +16,19 @@ export function detectRedFlag(text: string): string | null {
   for (const f of RED_FLAGS) if (f.pattern.test(text)) return f.reason;
   return null;
 }
+
+/** "Help!" in any of the five languages: opens SOS straight away, before any AI runs. */
+const HELP_CALL = /^\s*(please\s+)?(help|help me|save me|emergency|bachao|madad|ಸಹಾಯ|ಕಾಪಾಡಿ|ಬಚಾವ್|బచావ్|సహాయం|కాపాడండి|உதவி|காப்பாத்து|காப்பாற்று)(?![a-z])/i;
+
+export function isHelpCall(text: string): boolean {
+  return HELP_CALL.test(text) || /\b(bachao|madad karo|help me)\b/i.test(text);
+}
+
+/** Danger words or a call for help: go to SOS, never wait for the AI. */
+export const needsSos = (text: string) => isHelpCall(text) || detectRedFlag(text) !== null;
+
+/** "Stop" / "no" in the five languages: cancels the SOS countdown. */
+const STOP_WORD = /\b(stop|cancel|no|don'?t|ruko|ruk jao|band karo|mat karo|nahi|nahin)\b|ರುಕೋ|ನಿಲ್ಲಿಸಿ|ಬೇಡ|ఆపు|ఆపండి|వద్దు|நிறுத்து|வேண்டாம்|रुको|मत|नहीं|बंद/i;
+
+export const isStopWord = (text: string) => STOP_WORD.test(text);
+

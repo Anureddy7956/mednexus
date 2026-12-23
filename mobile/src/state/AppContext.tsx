@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Profile } from '@/data/types';
 import { dictionaries, type Lang, type TKey } from '@/i18n';
 import { api, setApiToken, setUnauthorizedHandler } from '@/services/api';
+import { cancelReminders } from '@/services/reminders';
+import { defaultMode, loadMode, saveMode, type Mode } from '@/services/deviceMode';
 import { clearToken, loadToken, saveToken } from '@/services/session';
 
 interface AppState {
@@ -16,6 +18,9 @@ interface AppState {
   lang: Lang;
   setLang: (l: Lang) => void;
   t: (k: TKey) => string;
+  /** Simple (elder, one screen) or Smart (dashboard); per phone, changed behind the family PIN. */
+  mode: Mode;
+  setMode: (m: Mode) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -26,8 +31,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [lang, setLangState] = useState<Lang>('en');
+  const [mode, setModeState] = useState<Mode | null>(null);
 
   const signOut = useCallback(async () => {
+    await cancelReminders();
     await clearToken();
     setApiToken(null);
     setProfile(null);
@@ -47,6 +54,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (async () => {
       const saved = await AsyncStorage.getItem(LANG_KEY).catch(() => null);
       if (isLang(saved)) setLangState(saved);
+      setModeState(await loadMode());
       const token = await loadToken().catch(() => null);
       if (token) {
         setApiToken(token);
@@ -83,9 +91,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const t = useCallback((k: TKey) => dictionaries[lang][k], [lang]);
 
+  const setMode = useCallback((m: Mode) => {
+    setModeState(m);
+    void saveMode(m);
+  }, []);
+  const effectiveMode = mode ?? defaultMode(profile?.role);
+
   const value = useMemo(
-    () => ({ ready, profile, signedIn: !!profile, signIn, signOut, refreshProfile, updateProfile, lang, setLang, t }),
-    [ready, profile, signIn, signOut, refreshProfile, updateProfile, lang, setLang, t],
+    () => ({ ready, profile, signedIn: !!profile, signIn, signOut, refreshProfile, updateProfile, lang, setLang, t, mode: effectiveMode, setMode }),
+    [ready, profile, signIn, signOut, refreshProfile, updateProfile, lang, setLang, t, effectiveMode, setMode],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
