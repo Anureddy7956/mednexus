@@ -157,11 +157,10 @@ jobs:
           npx prisma generate
       - name: Bundle backend/src for the function (same as Deploy)
         run: scripts/bundle-api.sh
-      - name: Run the function and the smoke test
+      - name: Run the function in Supabase's edge runtime and smoke test it
         env:
           SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/mednexus
-          SUPABASE_URL: http://localhost
         run: |
-          deno run -A --config supabase/functions/api/deno.json --node-modules-dir=none supabase/functions/api/index.ts > fn.log 2>&1 &
-          for i in $(seq 1 60); do curl -fs localhost:8000/api/health >/dev/null && break; sleep 2; done
-          scripts/smoke-api.sh http://localhost:8000/api || { tail -50 fn.log; exit 1; }
+          scripts/edge-runtime-serve.sh
+          for i in $(seq 1 60); do curl -fs localhost:9000/api/health >/dev/null && break; sleep 3; done
+          scripts/smoke-api.sh http://localhost:9000/api || { docker logs mednexus-edge 2>&1 | tail -60; exit 1; }

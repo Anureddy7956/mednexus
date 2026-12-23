@@ -80,6 +80,7 @@ Paste with **Ctrl+Shift+V** in a terminal (plain Ctrl+V pastes nothing, and `gh`
 | `.github/workflows/keepalive.yml` | weekly Supabase ping |
 | `scripts/phone-release.sh` | build the APK and install it over USB |
 | `scripts/bundle-api.sh` | bundles `backend/src` into `supabase/functions/api/backend.bundle.js` (Supabase's uploader can't follow extensionless imports); Deploy runs it |
+| `scripts/edge-runtime-serve.sh` | runs the functions locally in Supabase's real edge runtime (Docker), as CI does |
 | `scripts/smoke-api.sh` | checks the API with the synthetic seed users (CI, and the live API after each deploy) |
 | `supabase/functions/api/` | the API: wraps `backend/src`, with stubs for services Supabase doesn't have |
 | `scripts/ci-security-scan.mjs` | fails CI on tracked `.env` files and secret-looking strings |
