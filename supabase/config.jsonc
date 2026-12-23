@@ -471,6 +471,11 @@
     "health": {
       "verify_jwt": false,
     },
+    // The MedNexus API checks its own session tokens (backend/src/middleware/auth.ts),
+    // so Supabase's JWT gate is off for it.
+    "api": {
+      "verify_jwt": false,
+    },
   },
 
   "analytics": {

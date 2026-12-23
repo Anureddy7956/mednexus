@@ -117,3 +117,49 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno test supabase/functions/tests
+
+  api-function:
+    name: API edge function on Postgres (smoke test)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mednexus
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Apply the Supabase migrations
+        run: |
+          psql -h localhost -U postgres -d mednexus -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role;"
+          for f in supabase/migrations/*.sql; do echo "== $f"; psql -h localhost -U postgres -d mednexus -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Generate the Prisma client
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mednexus
+        run: |
+          npm ci --include=dev
+          npx prisma generate
+      - name: Run the function and the smoke test
+        env:
+          SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/mednexus
+          SUPABASE_URL: http://localhost
+        run: |
+          deno run -A --config supabase/functions/api/deno.json --node-modules-dir=none supabase/functions/api/index.ts > fn.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs localhost:8000/api/health >/dev/null && break; sleep 2; done
+          scripts/smoke-api.sh http://localhost:8000/api || { tail -50 fn.log; exit 1; }

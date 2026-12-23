@@ -10,6 +10,7 @@ git push to main (or dev)
       1. CI: secret scan · audits · mobile typecheck/lint/tests · backend tests · ai-service tests (+ evals) · edge-function tests
       2. Supabase: migrations (supabase db push --remote) → edge functions     (when supabase/ or deploy.yml changed)
 ```
+- **The API** is the edge function `api`. It runs the existing Express + Prisma backend from `backend/src` unchanged, at `https://<ref>.supabase.co/functions/v1/api`. After every deploy a read-only smoke test (`scripts/smoke-api.sh`) checks the live API with the synthetic seed users.
 - **Manual run:** Actions → Deploy → **Run workflow** deploys everything, even when nothing changed.
 - **Keep Supabase awake:** a weekly workflow, so the free project never pauses.
 
@@ -27,7 +28,7 @@ This:
 3. builds a release APK (arm64)
 4. installs it over the old one (data is kept) and opens the app
 
-The backend address comes from `EXPO_PUBLIC_API_URL` in `mobile/.env`. Override it for one build:
+The backend address comes from `EXPO_PUBLIC_API_URL` in `mobile/.env`; for Supabase that's `https://<ref>.supabase.co/functions/v1/api`. Override it for one build:
 ```bash
 API_URL=https://your-api.example.com scripts/phone-release.sh
 ```
@@ -52,6 +53,8 @@ GitHub → Settings → Secrets and variables → Actions:
 | `SUPABASE_URL` | `https://<ref>.supabase.co` |
 | `SUPABASE_ANON_KEY` | publishable key (`sb_publishable_…`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | secret key (`sb_secret_…`), never in the app |
+| `AI_SERVICE_SECRET` | optional: the Render AI service's `INTERNAL_SECRET`, so voice and chat work (copied into Supabase by Deploy) |
+| `DEMO_LOGIN_PHONES` | optional: extra phone numbers allowed to sign in, comma-separated (the synthetic seed users always can) |
 | `GROQ_API_KEY` | optional: turns on the eval suite in CI |
 
 Paste with **Ctrl+Shift+V** in a terminal (plain Ctrl+V pastes nothing, and `gh` will happily save an empty secret).
@@ -76,4 +79,6 @@ Paste with **Ctrl+Shift+V** in a terminal (plain Ctrl+V pastes nothing, and `gh`
 | `.github/workflows/deploy.yml` | CI → Supabase migrations → edge functions |
 | `.github/workflows/keepalive.yml` | weekly Supabase ping |
 | `scripts/phone-release.sh` | build the APK and install it over USB |
+| `scripts/smoke-api.sh` | checks the API with the synthetic seed users (CI, and the live API after each deploy) |
+| `supabase/functions/api/` | the API: wraps `backend/src`, with stubs for services Supabase doesn't have |
 | `scripts/ci-security-scan.mjs` | fails CI on tracked `.env` files and secret-looking strings |

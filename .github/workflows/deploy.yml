@@ -37,6 +37,9 @@ jobs:
           filters: |
             supabase:
               - 'supabase/**'
+              - 'backend/src/**'
+              - 'backend/prisma/**'
+              - 'backend/package.json'
               - '.github/workflows/deploy.yml'
 
 
@@ -70,6 +73,39 @@ jobs:
       - name: Apply migrations
         if: steps.ready.outputs.ok == 'true'
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+      # The api function bundles backend/src, which needs the generated Prisma client.
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Generate the Prisma client
+        if: steps.ready.outputs.ok == 'true'
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+        run: |
+          npm ci --include=dev
+          npx prisma generate
+      # Optional secrets for the api function, copied from GitHub secrets when they exist.
+      - name: Sync function secrets
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          AI_SERVICE_SECRET: ${{ secrets.AI_SERVICE_SECRET }}
+          DEMO_LOGIN_PHONES: ${{ secrets.DEMO_LOGIN_PHONES }}
+        run: |
+          args=()
+          [ -n "$AI_SERVICE_SECRET" ] && args+=("AI_SERVICE_SECRET=$AI_SERVICE_SECRET")
+          [ -n "$DEMO_LOGIN_PHONES" ] && args+=("DEMO_LOGIN_PHONES=$DEMO_LOGIN_PHONES")
+          if [ ${#args[@]} -gt 0 ]; then supabase secrets set "${args[@]}" --yes > /dev/null && echo "Synced ${#args[@]} function secret(s)."; else echo "::notice::AI_SERVICE_SECRET not set: voice and chat will not reach the AI service (docs/RELEASE.md)."; fi
       - name: Deploy edge functions
         if: steps.ready.outputs.ok == 'true'
         run: supabase functions deploy --use-api --yes # uses the linked project
+      - name: Smoke test the live API (read-only)
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          for i in $(seq 1 30); do curl -fs "$SUPABASE_URL/functions/v1/api/health" >/dev/null && break; sleep 5; done
+          READONLY=1 scripts/smoke-api.sh "$SUPABASE_URL/functions/v1/api"
