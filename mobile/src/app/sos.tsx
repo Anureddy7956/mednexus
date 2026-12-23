@@ -6,6 +6,7 @@ import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Row } from '@/components/ui';
 import { api } from '@/services/api';
+import { setUpdateBusy } from '@/services/appUpdate';
 import { callNumber, getEmergencyLocation, NATIONAL_AMBULANCE, NATIONAL_EMERGENCY } from '@/services/emergency';
 import { speak, stopSpeaking } from '@/services/speech';
 import { useApp } from '@/state/AppContext';
@@ -26,6 +27,12 @@ export default function SOS() {
   const [alerted, setAlerted] = useState(0);
   const [locState, setLocState] = useState<'ask' | 'sharing' | 'denied'>('ask');
   const [pulse] = useState(() => new Animated.Value(0));
+
+  // Never reload into an app update while SOS is open.
+  useEffect(() => {
+    setUpdateBusy('sos', true);
+    return () => setUpdateBusy('sos', false);
+  }, []);
 
   const hospitalName = profile?.trustedHospitalName ?? 'Ambulance';
   const hospitalPhone = profile?.trustedHospitalPhone || NATIONAL_AMBULANCE;

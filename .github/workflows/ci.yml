@@ -1,0 +1,119 @@
+# Tests and checks. Runs on pull requests and on pushes to feature branches.
+# Pushes to main/dev run this same workflow from deploy.yml (workflow_call) before deploying.
+name: CI
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches-ignore: [main, dev]
+  workflow_call:
+    secrets:
+      GROQ_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Secret scan + dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Secret scan
+        run: node scripts/ci-security-scan.mjs
+      # Audits warn for now (known transitive issues); see docs/RELEASE.md.
+      - name: npm audit (mobile)
+        run: npm --prefix mobile audit --audit-level=high || echo "::warning::mobile npm audit found high issues"
+      - name: npm audit (backend)
+        run: npm --prefix backend audit --audit-level=high || echo "::warning::backend npm audit found high issues"
+
+  mobile:
+    name: Mobile typecheck + lint + tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --ci
+
+  backend:
+    name: Backend typecheck + tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mednexus
+          POSTGRES_PASSWORD: mednexus_dev
+          POSTGRES_DB: mednexus_test
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mednexus"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://mednexus:mednexus_dev@localhost:5433/mednexus_test?schema=public
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --include=dev
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npm test
+
+  ai-service:
+    name: AI service tests (+ evals when a Groq key is set)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-service
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # Render pins 3.12.8; runners only ship the latest 3.12.x
+          cache: pip
+          cache-dependency-path: ai-service/requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q
+      # The eval suite calls Groq live, so it only runs when the secret exists.
+      - name: Eval suite
+        if: env.GROQ_API_KEY != ''
+        run: python -m evals.run_evals
+
+  edge-functions:
+    name: Supabase edge function tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test supabase/functions/tests

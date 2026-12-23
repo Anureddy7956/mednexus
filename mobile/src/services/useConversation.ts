@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Severity } from '@/data/types';
 import type { Lang, TKey } from '@/i18n';
 import { api } from './api';
+import { setUpdateBusy } from './appUpdate';
 import { speakAsync, stopSpeaking, useVoiceInput } from './speech';
 import { isConversationEnd, isEchoOfAssistant, MAX_AUTO_TURNS, rememberSpoken, type SpokenLine } from './voiceLoop';
 
@@ -36,6 +37,12 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
   const [reply, setReply] = useState<{ text: string; severity: Severity | null; awaitingYesNo: boolean } | null>(null);
   const [pendingCamera, setPendingCamera] = useState<CameraKind | null>(null);
   const [error, setError] = useState<Error | null>(null);
+
+  // No over-the-air update reload while listening, thinking, speaking or using the camera.
+  useEffect(() => {
+    setUpdateBusy('conversation', state !== 'idle');
+    return () => setUpdateBusy('conversation', false);
+  }, [state]);
 
   const spokenRef = useRef<SpokenLine[]>([]);
   const awaitingYesNoRef = useRef(false);
