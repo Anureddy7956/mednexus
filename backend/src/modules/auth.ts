@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { env, phoneKey } from '../config/env';
+import { phoneField } from '../lib/phone';
 import { badRequest, HttpError } from '../lib/errors';
 import { verifyFirebaseToken } from '../lib/firebase';
 import { prisma } from '../lib/prisma';
@@ -10,10 +11,7 @@ import { authenticate, me, signAppToken } from '../middleware/auth';
 export const authRouter = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 
-const phone = z
-  .string()
-  .transform((s) => s.replace(/[\s-]/g, ''))
-  .pipe(z.string().regex(/^\+?\d{10,14}$/, 'Enter a valid phone number'));
+const phone = phoneField;
 
 /**
  * Phone-only sign-in, no OTP. Disabled unless AUTH_DEV_LOGIN=true.

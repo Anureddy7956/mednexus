@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { phoneField } from '../lib/phone';
 import { badRequest, forbidden, notFound } from '../lib/errors';
 import { prisma } from '../lib/prisma';
 import { me } from '../middleware/auth';
@@ -30,7 +31,7 @@ familyRouter.get('/family', async (req, res) => {
 familyRouter.post('/family/invite', async (req, res) => {
   const body = z
     .object({
-      phone: z.string().transform((s) => s.replace(/[\s-]/g, '')).pipe(z.string().regex(/^\+?\d{10,14}$/)),
+      phone: phoneField,
       relation: z.string().trim().min(1).max(30),
       name: z.string().trim().min(1).max(80).optional(),
     })

@@ -24,6 +24,8 @@ AMMA=$(login +919000000010); SON=$(login +919000000011); DOC=$(login +9190000000
 check "seed users can sign in" yes "$([ -n "$AMMA" ] && [ -n "$SON" ] && [ -n "$DOC" ] && echo yes || echo no)"
 H() { echo "authorization: Bearer $1"; }
 
+uid() { curl -s -X POST "$B/v1/auth/dev-login" -H 'content-type: application/json' -d "{\"phone\":\"$1\"}" | python3 -c "import json,sys;print(json.load(sys.stdin).get('user',{}).get('id',''))"; }
+check "a number typed without +91 is the same account" "$(uid +919000000010)" "$(uid '90000 00010')"
 check "profile" 200 "$(code "$B/v1/me" -H "$(H "$AMMA")")"
 check "Amma has at least 3 doses today" yes "$(curl -s "$B/v1/medicines/today" -H "$(H "$AMMA")" | python3 -c "import json,sys;print('yes' if len(json.load(sys.stdin))>=3 else 'no')")"
 check "son sees Amma's medicines (accepted family link)" 200 "$(code "$B/v1/medicines?patientId=seed_amma" -H "$(H "$SON")")"
