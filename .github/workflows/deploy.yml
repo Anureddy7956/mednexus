@@ -79,10 +79,10 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
       - name: Apply migrations
         if: steps.ready.outputs.ok == 'true'
-        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
       - name: Deploy edge functions
         if: steps.ready.outputs.ok == 'true'
-        run: supabase functions deploy --use-api # uses the linked project
+        run: supabase functions deploy --use-api --yes # uses the linked project
 
   ota:
     name: Over-the-air app update
