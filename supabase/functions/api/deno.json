@@ -1,6 +1,5 @@
 {
   "//": "The api function runs the existing Express + Prisma backend (backend/src) unchanged. Heavy optional services (Firebase, S3, Redis queues) are not configured on Supabase, so they are replaced by small stubs here.",
-  "unstable": ["sloppy-imports"],
   "imports": {
     "express": "npm:express@5.3.0",
     "zod": "npm:zod@4.6.7",

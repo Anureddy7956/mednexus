@@ -33,3 +33,4 @@ backend/skills-lock.json
 
 # Local notes
 prompt0.txt
+supabase/functions/api/backend.bundle.js
