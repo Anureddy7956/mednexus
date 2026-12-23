@@ -90,7 +90,8 @@ async function checkNative(): Promise<void> {
   const key = env.supabaseAnonKey();
   if (!url || !key) return; // Supabase not configured yet: skip silently
   const r = await fetch(`${url}/rest/v1/app_config?id=eq.1&select=latest_version_code,latest_apk_url`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
+    // apikey header only: works with both the new sb_publishable_ keys (not JWTs) and legacy anon JWTs.
+    headers: { apikey: key },
   });
   if (!r.ok) return;
   const rows = (await r.json()) as { latest_version_code: number; latest_apk_url: string | null }[];

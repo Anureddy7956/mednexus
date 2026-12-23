@@ -53,8 +53,8 @@ You type these values yourself; never paste keys into a chat, and never commit t
    | `SUPABASE_PROJECT_REF` | project ref |
    | `SUPABASE_DB_PASSWORD` | database password |
    | `SUPABASE_URL` | `https://<ref>.supabase.co` |
-   | `SUPABASE_ANON_KEY` | anon (public) key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | service-role key (never in the app) |
+   | `SUPABASE_ANON_KEY` | publishable key (`sb_publishable_…`) or the legacy `anon` key |
+   | `SUPABASE_SERVICE_ROLE_KEY` | secret key (`sb_secret_…`) or the legacy `service_role` key (never in the app) |
    | `GROQ_API_KEY` | optional: turns on the eval suite in CI |
 
 5. **EAS environment variables** (expo.dev → project → Environment variables), for both **preview** and **production**:

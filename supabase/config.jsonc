@@ -465,6 +465,14 @@
     // },
   },
 
+  // Per-function settings. `health` is a public liveness check (no data, no secrets), so it
+  // accepts requests without a JWT; the new sb_publishable_ keys are not JWTs.
+  "functions": {
+    "health": {
+      "verify_jwt": false,
+    },
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
