@@ -70,7 +70,7 @@ Until the secrets exist, Deploy and Keepalive still run but skip those steps wit
 ## 4. Rollback
 
 - **App (JavaScript):** `npx eas-cli@latest update:list --branch production`, then `npx eas-cli@latest update:republish --group <previous group id>`. Or use `update:rollback`. Phones pick it up on their next open.
-- **Edge function:** check out the previous commit and redeploy it: `supabase functions deploy <name> --project-ref <ref>`. Or revert the commit and push.
+- **Edge function:** check out the previous commit and redeploy it: `supabase functions deploy <name> --use-api` (after `supabase link`). Or revert the commit and push.
 - **Database:** migrations only move forward. Each migration file has a `-- down:` comment; write a new migration that undoes it and push.
 - **APK:** the older APKs stay attached to their GitHub Releases.
 
