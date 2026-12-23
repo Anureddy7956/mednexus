@@ -1,6 +1,6 @@
 // MedNexus API on Supabase (MASTER-BUILD-PLAN P1).
 //
-// Runs the existing Express + Prisma backend (backend/src) unchanged, so every route,
+// Runs the existing Express + Prisma backend (backend/src, bundled) unchanged, so every route,
 // rule and response the mobile app relies on stays the same; only the address changes:
 //   https://<ref>.supabase.co/functions/v1/api/v1/...
 //
@@ -51,7 +51,8 @@ for (const [k, v] of Object.entries(defaults)) {
 }
 
 // Imported after the environment is set: backend/src/config/env.ts reads it on import.
-const { createApp } = await import("../../../backend/src/app.ts");
+// backend.bundle.js is backend/src bundled by scripts/bundle-api.sh (run before deploy and tests).
+const { createApp } = await import("./backend.bundle.js");
 
 // Supabase passes the function name as the first path segment (/api/...).
 const server = express();

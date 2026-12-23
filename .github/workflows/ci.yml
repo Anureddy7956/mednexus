@@ -155,6 +155,8 @@ jobs:
         run: |
           npm ci --include=dev
           npx prisma generate
+      - name: Bundle backend/src for the function (same as Deploy)
+        run: scripts/bundle-api.sh
       - name: Run the function and the smoke test
         env:
           SUPABASE_DB_URL: postgresql://postgres:postgres@localhost:5432/mednexus

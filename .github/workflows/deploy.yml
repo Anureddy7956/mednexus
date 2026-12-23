@@ -88,6 +88,9 @@ jobs:
         run: |
           npm ci --include=dev
           npx prisma generate
+      - name: Bundle backend/src for the api function
+        if: steps.ready.outputs.ok == 'true'
+        run: scripts/bundle-api.sh
       # Optional secrets for the api function, copied from GitHub secrets when they exist.
       - name: Sync function secrets
         if: steps.ready.outputs.ok == 'true'
