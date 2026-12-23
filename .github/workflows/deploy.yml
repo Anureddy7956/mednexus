@@ -1,12 +1,13 @@
 # Push to main → production, push to dev → preview.
-# Order is fixed: CI → database migrations → edge functions → over-the-air app update.
+# Order is fixed: CI → database migrations → edge functions.
+# The app itself is built on the laptop and installed over USB (`make phone`, docs/RELEASE.md).
 # Steps skip (with a notice) until the secrets in docs/RELEASE.md "One-time setup" are added.
 name: Deploy
 
 on:
   push:
     branches: [main, dev]
-  # Actions tab → Deploy → "Run workflow": deploys database, functions and the app update
+  # Actions tab → Deploy → "Run workflow": deploys the database and functions
   # even when nothing changed (e.g. after adding secrets).
   workflow_dispatch:
 
@@ -27,8 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       supabase: ${{ steps.filter.outputs.supabase }}
-      mobile: ${{ steps.filter.outputs.mobile }}
-      native: ${{ steps.filter.outputs.native }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -39,16 +38,7 @@ jobs:
             supabase:
               - 'supabase/**'
               - '.github/workflows/deploy.yml'
-            mobile:
-              - 'mobile/**'
-              - '.github/workflows/deploy.yml'
-            native:
-              - 'mobile/app.json'
-              - 'mobile/eas.json'
-              - 'mobile/package.json'
-              - 'mobile/package-lock.json'
-              - 'mobile/plugins/**'
-              - 'mobile/assets/**'
+
 
   supabase:
     name: Database + edge functions
@@ -83,48 +73,3 @@ jobs:
       - name: Deploy edge functions
         if: steps.ready.outputs.ok == 'true'
         run: supabase functions deploy --use-api --yes # uses the linked project
-
-  ota:
-    name: Over-the-air app update
-    needs: [ci, changes, supabase]
-    # Runs after the database/functions job, or when that job was skipped (no supabase changes).
-    if: always() && needs.ci.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.mobile == 'true') && (needs.supabase.result == 'success' || needs.supabase.result == 'skipped')
-    runs-on: ubuntu-latest
-    env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      CHANNEL: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check secrets
-        id: ready
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::notice::EXPO_TOKEN not set yet: skipping the over-the-air update (docs/RELEASE.md)."
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Native files changed?
-        if: needs.changes.outputs.native == 'true'
-        run: echo "::warning::Native config or dependencies changed. Phones on the old APK will not receive this update; release a new APK with a version tag (docs/RELEASE.md)."
-      - uses: actions/setup-node@v4
-        if: steps.ready.outputs.ok == 'true'
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - uses: expo/expo-github-action@v8
-        if: steps.ready.outputs.ok == 'true'
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-      - if: steps.ready.outputs.ok == 'true'
-        run: npm ci
-      - name: Publish update
-        if: steps.ready.outputs.ok == 'true'
-        env:
-          MESSAGE: ${{ github.event.head_commit.message || 'Manual deploy' }}
-        run: eas update --channel "$CHANNEL" --environment "$CHANNEL" --message "$(printf '%s' "$MESSAGE" | head -n 1)" --non-interactive

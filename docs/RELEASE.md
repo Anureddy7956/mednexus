@@ -1,92 +1,79 @@
 # MedNexus: how releases work
 
-Modelled on FLOVA. GitHub does the releasing; your laptop isn't needed. (MASTER-BUILD-PLAN §4, phase P0.)
+No Expo account and no cloud build service. The **server side** (Supabase) deploys itself from GitHub. The **app** is built on the laptop and installed on the phone over USB.
 
-## 1. How a change reaches the phone
+## 1. Server side: automatic
 
 ```
-git push (main or dev)
+git push to main (or dev)
   └─ Deploy workflow
       1. CI: secret scan · audits · mobile typecheck/lint/tests · backend tests · ai-service tests (+ evals) · edge-function tests
-      2. Supabase: migrations (supabase db push) → edge functions        (only if supabase/ changed)
-      3. EAS Update: new JavaScript published to the channel              (only if mobile/ changed)
-            main → production    dev → preview
+      2. Supabase: migrations (supabase db push --remote) → edge functions     (when supabase/ or deploy.yml changed)
 ```
+- **Manual run:** Actions → Deploy → **Run workflow** deploys everything, even when nothing changed.
+- **Keep Supabase awake:** a weekly workflow, so the free project never pauses.
 
-On the phone (`mobile/src/services/appUpdate.ts`):
-- On start, and every time the app comes back to the foreground (at most every 30 min), it checks for and downloads an update in the background. Startup never waits for the network.
-- **Simple Mode:** nothing is ever shown. The update is applied when the app comes back after 10+ minutes away and nothing is going on, or else on the next cold start.
-- **Smart Mode:** a small "New version ready · Restart" pill.
-- It never reloads during a voice conversation, the camera or SOS.
+## 2. The app: build and install over USB
 
-You can push from anywhere, including the GitHub website or the GitHub mobile app.
+One-time setup on the phone: Settings → About phone → tap "OS version" or "Build number" 7 times → Developer options → **USB debugging** on. Plug in the phone and accept "Allow USB debugging".
 
-## 2. When a new APK is needed
-
-Over-the-air updates only carry JavaScript and assets. A **new APK** is needed when native things change: a new native library, a permission or plugin in `app.json`, the icon, or an Expo SDK upgrade. `runtimeVersion` uses the **fingerprint** policy, so an update is never sent to an APK it doesn't fit. The Deploy workflow shows a **warning** when `app.json`, `eas.json`, `package.json`, `plugins/` or `assets/` change.
-
-Release a new APK:
+Then from the repo root:
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+scripts/phone-release.sh
 ```
-The **Release APK** workflow then:
-1. builds the APK on EAS (in the cloud)
-2. creates a GitHub Release with `mednexus-v1.1.0.apk` and `mednexus-latest.apk`
-3. updates `app_config` in Supabase so older phones see "Update available · Download" (Smart Mode)
+This:
+1. checks the phone is connected
+2. generates `mobile/android/` from `app.json` if it's missing (`CLEAN=1` regenerates it, for example after adding a native library)
+3. builds a release APK (arm64)
+4. installs it over the old one (data is kept) and opens the app
 
-The permanent download link is `https://github.com/Anureddy7956/mednexus/releases/latest/download/mednexus-latest.apk`. That link only works while the repo is public; for a private repo, share the release page with the team instead.
+The backend address comes from `EXPO_PUBLIC_API_URL` in `mobile/.env`. Override it for one build:
+```bash
+API_URL=https://your-api.example.com scripts/phone-release.sh
+```
+To use a backend running on this laptop (the phone reaches it through the cable with `adb reverse`):
+```bash
+API_URL=local scripts/phone-release.sh
+```
 
-## 3. One-time setup (only you can do this)
+The APK is signed with the debug key, which is fine for installing over USB. A permanent release key is only needed for the Play Store.
 
-You type these values yourself; never paste keys into a chat, and never commit them.
+**Teammates' phones:** plug each one in and run the same command. To share without a cable, send them `mobile/android/app/build/outputs/apk/release/app-release.apk`.
 
-1. **Supabase:** create a project at supabase.com (region **Mumbai, ap-south-1**). Note the project ref (in the URL), the database password, the project URL, the anon key and the service-role key (Project Settings → API).
-2. **Supabase access token:** supabase.com → Account → Access Tokens → new token.
-3. **Expo access token:** expo.dev → Account settings → Access tokens → new token. It must be able to access the **`anyareddy`** account, which owns this EAS project.
-4. **GitHub secrets** (repo → Settings → Secrets and variables → Actions). This needs admin on `Anureddy7956/mednexus`:
+## 3. One-time secrets (already done)
 
-   | Secret | Value |
-   |---|---|
-   | `EXPO_TOKEN` | Expo access token |
-   | `SUPABASE_ACCESS_TOKEN` | Supabase access token |
-   | `SUPABASE_PROJECT_REF` | project ref |
-   | `SUPABASE_DB_PASSWORD` | database password |
-   | `SUPABASE_URL` | `https://<ref>.supabase.co` |
-   | `SUPABASE_ANON_KEY` | publishable key (`sb_publishable_…`) or the legacy `anon` key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | secret key (`sb_secret_…`) or the legacy `service_role` key (never in the app) |
-   | `GROQ_API_KEY` | optional: turns on the eval suite in CI |
+GitHub → Settings → Secrets and variables → Actions:
 
-5. **EAS environment variables** (expo.dev → project → Environment variables), for both **preview** and **production**:
-   - `EXPO_PUBLIC_API_URL`: the current Render API URL (until P1)
-   - `EXPO_PUBLIC_SUPABASE_URL`
-   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+| Secret | Value |
+|---|---|
+| `SUPABASE_ACCESS_TOKEN` | account access token (`sbp_…`), limited to the mednexus project |
+| `SUPABASE_PROJECT_REF` | the 20 letters in the project URL |
+| `SUPABASE_DB_PASSWORD` | database password |
+| `SUPABASE_URL` | `https://<ref>.supabase.co` |
+| `SUPABASE_ANON_KEY` | publishable key (`sb_publishable_…`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | secret key (`sb_secret_…`), never in the app |
+| `GROQ_API_KEY` | optional: turns on the eval suite in CI |
 
-   These are public by design (they ship inside the app). Never put the service-role or Groq key here.
-6. **First APK:** after merging P0, push tag `v1.1.0` and install that APK **once** on each test phone (allow "install unknown apps"). From then on, updates arrive by themselves. Phones still on the old APK won't get updates, because its runtime version used the old policy.
-
-Until the secrets exist, Deploy and Keepalive still run but skip those steps with a notice, so pushes stay green.
+Paste with **Ctrl+Shift+V** in a terminal (plain Ctrl+V pastes nothing, and `gh` will happily save an empty secret).
 
 ## 4. Rollback
 
-- **App (JavaScript):** `npx eas-cli@latest update:list --branch production`, then `npx eas-cli@latest update:republish --group <previous group id>`. Or use `update:rollback`. Phones pick it up on their next open.
-- **Edge function:** check out the previous commit and redeploy it: `supabase functions deploy <name> --use-api` (after `supabase link`). Or revert the commit and push.
-- **Database:** migrations only move forward. Each migration file has a `-- down:` comment; write a new migration that undoes it and push.
-- **APK:** the older APKs stay attached to their GitHub Releases.
+- **Edge function:** revert the commit and push (the deploy runs again), or check out the old commit and run `supabase functions deploy <name> --use-api` after `supabase link`.
+- **Database:** migrations only move forward. Each file has a `-- down:` comment; write a new migration that undoes it.
+- **App:** check out the older commit and run `scripts/phone-release.sh` again.
 
 ## 5. Free-tier limits
 
-- **EAS:** a limited number of free cloud builds a month. Only tags build APKs, so this is rarely an issue. OTA updates are free at our scale.
-- **Supabase free:** 500 MB database, 1 GB storage, 500K edge-function calls a month. The project pauses after 7 days of no activity; the weekly **Keep Supabase awake** workflow prevents that.
-- **GitHub Actions:** free for public repos; 2,000 minutes a month for private ones.
-- **npm audit** currently only warns. Make it fail once the known transitive issues are fixed.
+- **Supabase free:** 500 MB database, 1 GB storage, 500K edge-function calls a month. It pauses after 7 days of no activity, which the weekly keepalive prevents.
+- **GitHub Actions:** free for public repos.
+- **npm audit** only warns for now.
 
-## 6. Workflows
+## 6. Files
 
-| File | When | What |
-|---|---|---|
-| `.github/workflows/ci.yml` | pull requests, feature-branch pushes, called by Deploy | all tests and checks |
-| `.github/workflows/deploy.yml` | push to `main` / `dev` | CI → Supabase → OTA (one workflow, so the order is guaranteed) |
-| `.github/workflows/release-apk.yml` | tag `v*.*.*` or manual | cloud APK → GitHub Release → app_config |
-| `.github/workflows/keepalive.yml` | every Monday 03:00 UTC | keeps Supabase awake |
-| `scripts/ci-security-scan.mjs` | in CI | fails on tracked `.env` files and secret-looking strings |
+| File | What |
+|---|---|
+| `.github/workflows/ci.yml` | all tests and checks (pull requests, feature branches, called by Deploy) |
+| `.github/workflows/deploy.yml` | CI → Supabase migrations → edge functions |
+| `.github/workflows/keepalive.yml` | weekly Supabase ping |
+| `scripts/phone-release.sh` | build the APK and install it over USB |
+| `scripts/ci-security-scan.mjs` | fails CI on tracked `.env` files and secret-looking strings |
