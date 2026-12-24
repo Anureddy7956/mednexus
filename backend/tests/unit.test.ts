@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { phoneKey } from '../src/config/env';
 import { normalizePhone } from '../src/lib/phone';
+import { detectCapture } from '../src/services/captureKind';
 import { parseReportText } from '../src/services/reportParser';
 import { doseInstant, formatIstTime, istDayStart } from '../src/services/schedule';
 import { detectRedFlag } from '../src/services/triage';
@@ -96,6 +97,25 @@ describe('normalizePhone', () => {
   });
   it('rejects numbers that are too short or too long', () => {
     for (const p of ['12345', '+91', '123456789012345', 'abc']) expect(normalizePhone(p)).toBeNull();
+  });
+});
+
+describe('detectCapture (what the camera sees)', () => {
+  it('recognises a medicine strip from mg, tablet words or a strip name', () => {
+    expect(detectCapture({ text: 'AMLODIPINE TABLETS I.P. 5 mg  Batch No. A123 Exp 08/27' })).toBe('STRIP');
+    expect(detectCapture({ text: 'Dolo', strip_name: 'Dolo 650' })).toBe('STRIP');
+  });
+  it('recognises a lab report from lab words', () => {
+    expect(detectCapture({ text: 'Test Name Result Units Biological Ref. Interval Haemoglobin 11.2 g/dL Glucose Fasting 132 mg/dL' })).toBe('REPORT');
+  });
+  it('recognises an X-ray from its markers', () => {
+    expect(detectCapture({ text: 'CITY CARE CHEST PA VIEW R' })).toBe('XRAY');
+  });
+  it('keeps looking when there is no text, and lets the spoken words win', () => {
+    expect(detectCapture({ text: '' })).toBe('NONE');
+    expect(detectCapture({ text: 'ab' })).toBe('NONE');
+    expect(detectCapture({ text: '' }, 'SYMPTOM')).toBe('SYMPTOM');
+    expect(detectCapture({ text: 'AMLODIPINE 5 mg' }, 'REPORT')).toBe('REPORT');
   });
 });
 

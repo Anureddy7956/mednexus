@@ -8,6 +8,7 @@ import { assertAccess, targetPatient } from '../services/access';
 import { aiOcr, aiTranscribe, AiUnavailable } from '../services/aiClient';
 import { METRIC_FOR, parseReportText } from '../services/reportParser';
 import { objectUrl, putObject, readObject } from '../services/storage';
+import { detectCapture } from '../services/captureKind';
 import { matchStrip } from '../services/stripMatch';
 
 export const reportsRouter = Router();
@@ -114,6 +115,32 @@ reportsRouter.post('/scan/strip', upload(IMAGE_TYPES, 10).single('file'), async 
     if (e instanceof AiUnavailable) return res.json({ status: 'unreadable' });
     throw e;
   }
+});
+
+/**
+ * The Simple-mode camera: read one frame and say what it is (strip, report, X-ray or nothing yet).
+ * For a strip it also matches the patient's medicines. Saving a report/X-ray/photo is a separate
+ * POST /v1/reports with the detected kind, so nothing is stored until the camera is sure.
+ */
+reportsRouter.post('/scan/auto', upload(IMAGE_TYPES, 10).single('file'), async (req, res) => {
+  const user = me(req);
+  if (!req.file) throw badRequest('Attach an image');
+  const hint = z.enum(['STRIP', 'REPORT', 'XRAY', 'SYMPTOM']).optional().catch(undefined).parse(req.body?.hint);
+  const pid = typeof req.body?.patientId === 'string' ? req.body.patientId : undefined;
+  const patientId = pid ?? user.id;
+  await assertAccess(user, patientId, 'reports.scan');
+
+  let ocr;
+  try {
+    ocr = await aiOcr(req.file.buffer, req.file.mimetype, hint && hint !== 'STRIP' ? hint : 'STRIP');
+  } catch (e) {
+    if (e instanceof AiUnavailable) return res.json({ kind: 'NONE', unavailable: true });
+    throw e;
+  }
+  const kind = detectCapture(ocr, hint);
+  if (kind !== 'STRIP') return res.json({ kind });
+  const meds = await prisma.medicine.findMany({ where: { patientId, active: true }, select: { id: true, name: true } });
+  return res.json({ kind, ...matchStrip(ocr, meds) });
 });
 
 reportsRouter.get('/reports', async (req, res) => {

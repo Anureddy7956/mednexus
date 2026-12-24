@@ -10,8 +10,10 @@ import { isConversationEnd, isEchoOfAssistant, MAX_AUTO_TURNS, rememberSpoken, t
 
 export type ConvState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'camera';
 export type CameraKind = 'STRIP' | 'REPORT' | 'SYMPTOM';
+/** AUTO: the Simple-mode camera works out what it sees (SmartCapture). */
+export type CameraRequest = CameraKind | 'AUTO';
 export type CameraResult = {
-  kind: CameraKind;
+  kind: CameraKind | 'XRAY';
   status: 'match' | 'other' | 'unsure' | 'saved';
   medicineId?: string;
   readName?: string;
@@ -35,7 +37,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
   const [state, setState] = useState<ConvState>('idle');
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState<{ text: string; severity: Severity | null; awaitingYesNo: boolean } | null>(null);
-  const [pendingCamera, setPendingCamera] = useState<CameraKind | null>(null);
+  const [pendingCamera, setPendingCamera] = useState<CameraRequest | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
   const spokenRef = useRef<SpokenLine[]>([]);
@@ -188,7 +190,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
   );
 
   const openCamera = useCallback(
-    async (kind: CameraKind) => {
+    async (kind: CameraRequest) => {
       loopIdRef.current += 1;
       activeRef.current = false;
       awaitingYesNoRef.current = false;

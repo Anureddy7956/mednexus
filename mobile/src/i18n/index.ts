@@ -78,6 +78,10 @@ const en = {
   language: 'Language',
   signOut: 'Sign out',
   done: 'Done',
+  cameraHint: 'Show me the tablet strip, the paper, or the place that hurts.',
+  holdFlat: 'Hold the paper flat, and keep it still.',
+  gotIt: 'Got it.',
+  closeCamera: 'Close',
 };
 
 type Dict = typeof en;
@@ -132,6 +136,10 @@ const kn: Dict = {
   sosCountdown: '{n} ಸೆಕೆಂಡಿನಲ್ಲಿ ಸಹಾಯಕ್ಕೆ ಕರೆ ಮಾಡುತ್ತೇನೆ. ಬೇಡವಾದರೆ ನಿಲ್ಲಿಸಿ ಎನ್ನಿ.',
   sosCancelled: 'ಸರಿ, ನಿಲ್ಲಿಸಿದೆ. ನೀವು ಸುರಕ್ಷಿತ.',
   sosStop: 'ನಿಲ್ಲಿಸಿ',
+  cameraHint: 'ಮಾತ್ರೆ ಸ್ಟ್ರಿಪ್, ಕಾಗದ ಅಥವಾ ನೋವಿರುವ ಜಾಗವನ್ನು ತೋರಿಸಿ.',
+  holdFlat: 'ಕಾಗದವನ್ನು ಸಮವಾಗಿ ಹಿಡಿದು, ಅಲುಗಾಡಿಸಬೇಡಿ.',
+  gotIt: 'ಸಿಕ್ಕಿತು.',
+  closeCamera: 'ಮುಚ್ಚಿ',
 };
 
 const hi: Dict = {
@@ -184,6 +192,10 @@ const hi: Dict = {
   sosCountdown: '{n} सेकंड में मदद के लिए कॉल करूँगी। रोकने के लिए "रुको" बोलें।',
   sosCancelled: 'ठीक है, रोक दिया। आप सुरक्षित हैं।',
   sosStop: 'रुको',
+  cameraHint: 'गोली की पट्टी, कागज़ या दर्द वाली जगह दिखाइए।',
+  holdFlat: 'कागज़ सीधा पकड़िए और हिलाइए मत।',
+  gotIt: 'मिल गया।',
+  closeCamera: 'बंद करें',
 };
 
 const te: Dict = {
@@ -236,6 +248,10 @@ const te: Dict = {
   sosCountdown: '{n} సెకన్లలో సహాయానికి కాల్ చేస్తాను. వద్దంటే ఆపు అనండి.',
   sosCancelled: 'సరే, ఆపేశాను. మీరు సురక్షితంగా ఉన్నారు.',
   sosStop: 'ఆపు',
+  cameraHint: 'మాత్రల స్ట్రిప్, కాగితం లేదా నొప్పి ఉన్న చోటు చూపించండి.',
+  holdFlat: 'కాగితాన్ని సమంగా పట్టుకుని, కదపకండి.',
+  gotIt: 'దొరికింది.',
+  closeCamera: 'మూసివేయి',
 };
 
 const ta: Dict = {
@@ -288,6 +304,10 @@ const ta: Dict = {
   sosCountdown: '{n} வினாடிகளில் உதவிக்கு அழைக்கிறேன். வேண்டாமென்றால் நிறுத்து என்று சொல்லுங்கள்.',
   sosCancelled: 'சரி, நிறுத்திவிட்டேன். நீங்கள் பாதுகாப்பாக இருக்கிறீர்கள்.',
   sosStop: 'நிறுத்து',
+  cameraHint: 'மாத்திரை அட்டை, காகிதம் அல்லது வலிக்கும் இடத்தைக் காட்டுங்கள்.',
+  holdFlat: 'காகிதத்தை நேராகப் பிடித்து, அசைக்காமல் வையுங்கள்.',
+  gotIt: 'கிடைத்தது.',
+  closeCamera: 'மூடு',
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, kn, hi, te, ta };

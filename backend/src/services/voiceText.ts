@@ -1,9 +1,16 @@
 import { istDayStart } from './schedule';
 
-export type VoiceKey = 'emergency' | 'booked' | 'notBooked' | 'reminded' | 'aiDown' | 'stripUnsure' | 'noDoctor';
+export type VoiceKey = 'emergency' | 'booked' | 'notBooked' | 'reminded' | 'aiDown' | 'stripUnsure' | 'noDoctor' | 'xraySaved';
 type Lang = 'en' | 'kn' | 'hi' | 'te' | 'ta';
 
 const TEXT: Record<VoiceKey, Record<Lang, string>> = {
+  xraySaved: {
+    en: 'I cannot read X-rays. I saved it, so your family and your doctor can see it.',
+    kn: 'ನನಗೆ ಎಕ್ಸ್-ರೇ ಓದಲು ಆಗುವುದಿಲ್ಲ. ಉಳಿಸಿದ್ದೇನೆ, ನಿಮ್ಮ ಮನೆಯವರು ಮತ್ತು ವೈದ್ಯರು ನೋಡಬಹುದು.',
+    hi: 'मैं एक्स-रे नहीं पढ़ सकती। मैंने इसे सहेज लिया है, ताकि आपका परिवार और डॉक्टर देख सकें।',
+    te: 'నేను ఎక్స్-రే చదవలేను. దాన్ని దాచాను, మీ కుటుంబం మరియు డాక్టర్ చూడగలరు.',
+    ta: 'என்னால் எக்ஸ்-ரே படிக்க முடியாது. சேமித்துவிட்டேன், உங்கள் குடும்பத்தினரும் மருத்துவரும் பார்க்கலாம்.',
+  },
   emergency: {
     en: 'This may be serious. I am calling your hospital now.',
     kn: 'ಇದು ಗಂಭೀರವಾಗಿರಬಹುದು. ನಾನು ಈಗ ನಿಮ್ಮ ಆಸ್ಪತ್ರೆಗೆ ಕರೆ ಮಾಡುತ್ತಿದ್ದೇನೆ.',
