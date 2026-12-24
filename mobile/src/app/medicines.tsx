@@ -7,6 +7,7 @@ import { Screen } from '@/components/Screen';
 import { Button, Card, Row, SectionLabel } from '@/components/ui';
 import type { Medicine } from '@/data/types';
 import { useApi } from '@/hooks/useApi';
+import { requestReminderSync } from '@/hooks/useReminders';
 import { api, qs } from '@/services/api';
 import { colors, radius, space, type } from '@/theme';
 
@@ -36,6 +37,7 @@ export default function Medicines() {
     try {
       if (!name.trim() || !dose.trim() || times.length === 0) throw new Error('Enter the medicine name, dose and at least one time.');
       await api.post('/v1/medicines', { patientId, name: name.trim(), purpose: purpose.trim() || undefined, dose: dose.trim(), times });
+      requestReminderSync();
       setName('');
       setPurpose('');
       setDose('');
@@ -51,7 +53,7 @@ export default function Medicines() {
       {
         text: 'Stop',
         style: 'destructive',
-        onPress: () => api.del(`/v1/medicines/${m.id}`).then(meds.refresh).catch((e) => setError(e)),
+        onPress: () => api.del(`/v1/medicines/${m.id}`).then(() => { requestReminderSync(); return meds.refresh(); }).catch((e) => setError(e)),
       },
     ]);
 

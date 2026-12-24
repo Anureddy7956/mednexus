@@ -37,6 +37,13 @@
     "plugins": [
       "expo-router",
       [
+        "expo-notifications",
+        {
+          "color": "#0F766E",
+          "defaultChannel": "doses"
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "MedNexus uses the camera to read your medicine strips and reports."

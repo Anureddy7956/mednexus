@@ -3,8 +3,9 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Severity } from '@/data/types';
 import type { Lang, TKey } from '@/i18n';
-import { api } from './api';
-import { speakAsync, stopSpeaking, useVoiceInput } from './speech';
+import { api, ApiError } from './api';
+import { speak, speakAsync, stopSpeaking, useVoiceInput } from './speech';
+import { needsSos } from './triage';
 import { isConversationEnd, isEchoOfAssistant, MAX_AUTO_TURNS, rememberSpoken, type SpokenLine } from './voiceLoop';
 
 export type ConvState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'camera';
@@ -75,6 +76,34 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
     setState('idle');
   }, [voice]);
 
+  /**
+   * One voice turn on the server, never silent: after 3 s it says "One moment, I am thinking",
+   * and when the network fails it says so and tries once more before giving up.
+   */
+  const askServer = useCallback(
+    async (body: Record<string, unknown>, isCurrent: () => boolean): Promise<VoiceTurnRes> => {
+      for (let attempt = 0; ; attempt++) {
+        const timer = setTimeout(() => {
+          if (isCurrent()) speak(t('thinking'), lang);
+        }, 3000);
+        try {
+          return await api.post<VoiceTurnRes>('/v1/voice/turn', { ...body, mode: 'simple' }, 30000);
+        } catch (e) {
+          const network = e instanceof ApiError && e.status === 0;
+          if (!network || attempt >= 1 || !isCurrent()) {
+            if (network) await speakAsync(t('networkGaveUp'), lang);
+            throw e;
+          }
+          await speakAsync(t('networkFail'), lang);
+          await new Promise((r) => setTimeout(r, 2000));
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    },
+    [lang, t],
+  );
+
   const runLoop = useCallback(
     async (initialTurn?: { text?: string; cameraResult?: CameraResult }) => {
       const myId = ++loopIdRef.current;
@@ -88,7 +117,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
             const payload = pendingTurn;
             pendingTurn = undefined;
             setState('thinking');
-            res = await api.post<VoiceTurnRes>('/v1/voice/turn', { ...payload, mode: 'simple' });
+            res = await askServer(payload, isCurrent);
           } else {
             setState('listening');
             const text = await voice.listen();
@@ -100,6 +129,12 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
             }
             if (isEchoOfAssistant(text, spokenRef.current)) continue;
             setHeard(text);
+            if (needsSos(text)) {
+              activeRef.current = false;
+              setState('idle');
+              router.push('/sos');
+              return;
+            }
             if (!awaitingYesNoRef.current && isConversationEnd(text)) {
               setState('speaking');
               await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
@@ -110,7 +145,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
               return;
             }
             setState('thinking');
-            res = await api.post<VoiceTurnRes>('/v1/voice/turn', { text, mode: 'simple' }, 30000);
+            res = await askServer({ text }, isCurrent);
           }
           if (!isCurrent()) return;
 
@@ -149,7 +184,7 @@ export function useConversation(lang: Lang, t: (k: TKey) => string) {
         }
       }
     },
-    [lang, router, t, voice],
+    [askServer, lang, router, t, voice],
   );
 
   const openCamera = useCallback(
