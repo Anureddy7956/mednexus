@@ -9,7 +9,7 @@ import { aiOcr, aiTranscribe, AiUnavailable } from '../services/aiClient';
 import { METRIC_FOR, parseReportText } from '../services/reportParser';
 import { objectUrl, putObject, readObject } from '../services/storage';
 import { detectCapture } from '../services/captureKind';
-import { matchStrip } from '../services/stripMatch';
+import { guessStripName, matchStrip } from '../services/stripMatch';
 
 export const reportsRouter = Router();
 
@@ -33,8 +33,13 @@ const upload = (types: string[], maxMb: number) =>
 reportsRouter.post('/reports', upload(IMAGE_TYPES, 10).single('file'), async (req, res) => {
   const user = me(req);
   if (!req.file) throw badRequest('Attach an image');
-  const { kind, patientId: pid } = z
-    .object({ kind: z.enum(['REPORT', 'STRIP', 'XRAY', 'SYMPTOM']), patientId: z.string().optional() })
+  const { kind, patientId: pid, text: phoneText } = z
+    .object({
+      kind: z.enum(['REPORT', 'STRIP', 'XRAY', 'SYMPTOM']),
+      patientId: z.string().optional(),
+      // Text the phone already read on-device (ML Kit); when present the server skips its own OCR.
+      text: z.string().max(20000).optional(),
+    })
     .parse(req.body);
   const patientId = pid ?? user.id;
   await assertAccess(user, patientId, 'reports.create');
@@ -50,7 +55,9 @@ reportsRouter.post('/reports', upload(IMAGE_TYPES, 10).single('file'), async (re
     note = 'Sent to your family doctor. AI does not judge medical images.';
   } else {
     try {
-      const ocr = await aiOcr(req.file.buffer, req.file.mimetype, kind);
+      const ocr = phoneText?.trim()
+        ? { text: phoneText, title: phoneText.trim().split(/\n/)[0].slice(0, 80), strip_name: kind === 'STRIP' ? guessStripName(phoneText) : null }
+        : await aiOcr(req.file.buffer, req.file.mimetype, kind);
       ocrText = ocr.text;
       if (kind === 'STRIP') {
         const meds = await prisma.medicine.findMany({ where: { patientId, active: true }, select: { id: true, name: true, dose: true, times: true } });
@@ -122,6 +129,16 @@ reportsRouter.post('/scan/strip', upload(IMAGE_TYPES, 10).single('file'), async 
  * For a strip it also matches the patient's medicines. Saving a report/X-ray/photo is a separate
  * POST /v1/reports with the detected kind, so nothing is stored until the camera is sure.
  */
+/** Strip check from text the phone read itself (no image, no AI): fast and works when the AI host is down. */
+reportsRouter.post('/scan/strip-text', async (req, res) => {
+  const user = me(req);
+  const { text, patientId: pid } = z.object({ text: z.string().max(5000), patientId: z.string().optional() }).parse(req.body);
+  const patientId = pid ?? user.id;
+  await assertAccess(user, patientId, 'reports.scan');
+  const meds = await prisma.medicine.findMany({ where: { patientId, active: true }, select: { id: true, name: true } });
+  res.json(matchStrip({ text, strip_name: guessStripName(text) }, meds));
+});
+
 reportsRouter.post('/scan/auto', upload(IMAGE_TYPES, 10).single('file'), async (req, res) => {
   const user = me(req);
   if (!req.file) throw badRequest('Attach an image');

@@ -53,3 +53,23 @@ export function matchStrip(ocr: { text: string; strip_name?: string | null }, me
   if (letters >= 4) return { status: 'other', readName: rawName };
   return { status: 'unreadable' };
 }
+
+const BOILERPLATE = /^(tablets?|tabs?|capsules?|caps|i\.?p\.?|b\.?p\.?|u\.?s\.?p\.?|batch|mfg|mfd|exp(iry)?|m\.?r\.?p|each|film|coated|contains|schedule|rx|only|store|keep|dosage|manufactured|marketed|by|ltd|pvt|pharma|limited|india)$/i;
+
+/**
+ * Best guess at the medicine name in strip text read on the phone (no AI): the words before
+ * the strength ("Dolo 650", "Amlodipine 5 mg"), else the first real word on the strip.
+ */
+export function guessStripName(text: string): string | null {
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const m = line.match(/([A-Za-z][A-Za-z-]{2,}(?:\s+[A-Za-z][A-Za-z-]{2,})?)\s*(\d+(?:\.\d+)?)\s?(mg|mcg|g)?\b/);
+    if (m && !BOILERPLATE.test(m[1].split(/\s+/)[0])) return `${m[1]} ${m[2]}${m[3] ? ` ${m[3]}` : ''}`.trim();
+  }
+  for (const line of lines) {
+    const word = line.split(/\s+/).find((w) => /^[A-Za-z-]{4,}$/.test(w) && !BOILERPLATE.test(w));
+    if (word) return word;
+  }
+  return null;
+}
+

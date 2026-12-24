@@ -3,7 +3,7 @@ import type { Dose, Medicine } from '@/data/types';
 import { dictionaries, fill, type TKey } from '@/i18n';
 import { sosMessage, smsLink, whatsappLink } from '@/services/emergency';
 import { planReminders } from '@/services/reminders';
-import { nextScanStep } from '@/services/capture';
+import { detectCapture, nextScanStep } from '@/services/capture';
 import { nextDose, tabletWords } from '@/services/simpleHome';
 import { isStopWord, needsSos } from '@/services/triage';
 
@@ -118,3 +118,16 @@ describe('Simple-mode camera decisions', () => {
     expect(nextScanStep({ kind: 'NONE', unavailable: true }, first.tally)).toMatchObject({ action: 'giveUp', say: 'networkGaveUp' });
   });
 });
+
+describe('detectCapture on the phone', () => {
+  it('tells strips, reports and X-rays apart from the text', () => {
+    expect(detectCapture({ text: 'AMLODIPINE TABLETS I.P.\nAmlodipine 5 mg\nBatch A123' })).toBe('STRIP');
+    expect(detectCapture({ text: 'Test Name Result\nHaemoglobin 11.2 g/dL\nGlucose 132 mg/dL' })).toBe('REPORT');
+    expect(detectCapture({ text: 'CHEST PA VIEW\nDigital radiography' })).toBe('XRAY');
+    expect(detectCapture({ text: '' })).toBe('NONE');
+  });
+  it('lets her words win', () => {
+    expect(detectCapture({ text: '' }, 'REPORT')).toBe('REPORT');
+  });
+});
+

@@ -5,7 +5,7 @@ import { detectCapture } from '../src/services/captureKind';
 import { parseReportText } from '../src/services/reportParser';
 import { doseInstant, formatIstTime, istDayStart } from '../src/services/schedule';
 import { detectRedFlag } from '../src/services/triage';
-import { matchStrip } from '../src/services/stripMatch';
+import { guessStripName, matchStrip } from '../src/services/stripMatch';
 import { say } from '../src/services/voiceText';
 
 describe('reportParser', () => {
@@ -116,6 +116,20 @@ describe('detectCapture (what the camera sees)', () => {
     expect(detectCapture({ text: 'ab' })).toBe('NONE');
     expect(detectCapture({ text: '' }, 'SYMPTOM')).toBe('SYMPTOM');
     expect(detectCapture({ text: 'AMLODIPINE 5 mg' }, 'REPORT')).toBe('REPORT');
+  });
+});
+
+describe('guessStripName (text read on the phone)', () => {
+  it('takes the words before the strength', () => {
+    expect(guessStripName('AMLODIPINE TABLETS I.P.\nAmlodipine 5 mg\nBatch No. A123')).toBe('Amlodipine 5 mg');
+    expect(guessStripName('Dolo 650\nParacetamol Tablets IP')).toBe('Dolo 650');
+  });
+  it('falls back to the first real word, skipping boilerplate', () => {
+    expect(guessStripName('TABLETS\nTelma\nMfg 01/26')).toBe('Telma');
+    expect(guessStripName('12 34')).toBeNull();
+  });
+  it('lets an unknown strip be named, not called unreadable', () => {
+    expect(matchStrip({ text: 'Dolo 650\nParacetamol', strip_name: guessStripName('Dolo 650\nParacetamol') }, [{ id: 'm1', name: 'Amlodipine' }])).toEqual({ status: 'other', readName: 'Dolo 650' });
   });
 });
 

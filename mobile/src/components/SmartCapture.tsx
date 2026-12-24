@@ -2,10 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useEffect, useRef, useState } from 'react';
+import * as TextExtractor from 'expo-text-extractor';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Lang } from '@/i18n';
 import { api } from '@/services/api';
-import { nextScanStep, type AutoScanRes, type ScanTally } from '@/services/capture';
+import { detectCapture, nextScanStep, type AutoScanRes, type ScanTally } from '@/services/capture';
 import { speak, stopSpeaking } from '@/services/speech';
 import type { CameraKind, CameraResult } from '@/services/useConversation';
 import { useApp } from '@/state/AppContext';
@@ -13,6 +14,18 @@ import { colors, space } from '@/theme';
 
 const FRAME_EVERY_MS = 1500;
 const CLOSE_AFTER_MS = 20000;
+type StripRes = { status: 'match'; medicineId: string } | { status: 'other'; readName: string } | { status: 'unreadable' };
+
+/** Reads the text in a photo on the phone (ML Kit). null when this phone can't. */
+async function readOnPhone(uri: string): Promise<string | null> {
+  if (!TextExtractor.isSupported) return null;
+  try {
+    return (await within(5000, TextExtractor.extractTextFromImage(uri))).join('\n');
+  } catch {
+    return null;
+  }
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A camera or network call that hangs must not keep the camera open. */
 function within<T>(ms: number, p: Promise<T>): Promise<T> {
@@ -88,6 +101,7 @@ export function SmartCapture({
       while (!doneRef.current && Date.now() < deadline) {
         let res: AutoScanRes | 'error';
         let file: { uri: string; name: string; type: string } | null = null;
+        let text: string | undefined;
         try {
           setWorking(true);
           const camera = cameraRef.current;
@@ -96,7 +110,17 @@ export function SmartCapture({
           if (!photo?.uri || doneRef.current) break;
           const saved = await (await ImageManipulator.manipulate(photo.uri).resize({ width: 1200 }).renderAsync()).saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
           file = { uri: saved.uri, name: 'capture.jpg', type: 'image/jpeg' };
-          res = await within(15000, api.upload<AutoScanRes>('/v1/scan/auto', file, hint ? { hint } : {}));
+          const read = await readOnPhone(saved.uri);
+          if (read === null) {
+            // No on-device OCR on this phone: the server reads the image.
+            res = await within(15000, api.upload<AutoScanRes>('/v1/scan/auto', file, hint ? { hint } : {}));
+          } else {
+            text = read;
+            const kind = detectCapture({ text }, hint);
+            if (kind !== 'STRIP') res = { kind } as AutoScanRes;
+            else if (!text.trim()) res = { kind: 'STRIP', status: 'unreadable' };
+            else res = { kind: 'STRIP', ...(await within(10000, api.post<StripRes>('/v1/scan/strip-text', { text }))) } as AutoScanRes;
+          }
         } catch {
           res = 'error';
         } finally {
@@ -111,7 +135,7 @@ export function SmartCapture({
         if (step.action === 'save' && file) {
           try {
             setWorking(true);
-            const rpt = await within(20000, api.upload<{ id: string }>('/v1/reports', file, { kind: step.kind }));
+            const rpt = await within(20000, api.upload<{ id: string }>('/v1/reports', file, text?.trim() ? { kind: step.kind, text } : { kind: step.kind }));
             if (doneRef.current) return;
             stopSpeaking();
             say('gotIt');
