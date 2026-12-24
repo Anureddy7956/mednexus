@@ -14,6 +14,10 @@ import { colors, space } from '@/theme';
 const FRAME_EVERY_MS = 1500;
 const CLOSE_AFTER_MS = 20000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A camera or network call that hangs must not keep the camera open. */
+function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
 
 /**
  * The Simple-mode camera (PRODUCT-DESIGN §2): it works out what it sees from the text on each
@@ -72,6 +76,11 @@ export function SmartCapture({
     const say = (k: Parameters<typeof t>[0]) => speak(cbRef.current.t(k), cbRef.current.lang);
     say(hint === 'REPORT' ? 'holdFlat' : 'cameraHint');
     const deadline = Date.now() + CLOSE_AFTER_MS;
+    // Hard limit: closes after 20 s even if a frame is still being read.
+    const closeTimer = setTimeout(() => {
+      stopSpeaking();
+      finish(hint === 'STRIP' ? { kind: 'STRIP', status: 'unsure' } : null);
+    }, CLOSE_AFTER_MS);
     let tally: ScanTally = { frames: 0, unreadable: 0, nothing: 0, failures: 0 };
 
     void (async () => {
@@ -81,11 +90,13 @@ export function SmartCapture({
         let file: { uri: string; name: string; type: string } | null = null;
         try {
           setWorking(true);
-          const photo = await cameraRef.current?.takePictureAsync({ quality: 0.7, skipProcessing: true });
+          const camera = cameraRef.current;
+          if (!camera) break;
+          const photo = await within(6000, camera.takePictureAsync({ quality: 0.7 }));
           if (!photo?.uri || doneRef.current) break;
           const saved = await (await ImageManipulator.manipulate(photo.uri).resize({ width: 1200 }).renderAsync()).saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
           file = { uri: saved.uri, name: 'capture.jpg', type: 'image/jpeg' };
-          res = await api.upload<AutoScanRes>('/v1/scan/auto', file, hint ? { hint } : {});
+          res = await within(15000, api.upload<AutoScanRes>('/v1/scan/auto', file, hint ? { hint } : {}));
         } catch {
           res = 'error';
         } finally {
@@ -100,7 +111,7 @@ export function SmartCapture({
         if (step.action === 'save' && file) {
           try {
             setWorking(true);
-            const rpt = await api.upload<{ id: string }>('/v1/reports', file, { kind: step.kind });
+            const rpt = await within(20000, api.upload<{ id: string }>('/v1/reports', file, { kind: step.kind }));
             if (doneRef.current) return;
             stopSpeaking();
             say('gotIt');
@@ -119,6 +130,7 @@ export function SmartCapture({
       // 20 seconds without a clear answer: an expected strip is "unsure"; otherwise just close.
       if (!doneRef.current) finish(hint === 'STRIP' ? { kind: 'STRIP', status: 'unsure' } : null);
     })();
+    return () => clearTimeout(closeTimer);
     // Runs once the camera is ready.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permission?.granted, ready]);
