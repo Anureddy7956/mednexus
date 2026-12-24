@@ -21,7 +21,7 @@ const bodySchema = z
     mode: z.enum(['simple', 'smart']).default('simple'),
     cameraResult: z
       .object({
-        kind: z.enum(['STRIP', 'REPORT', 'SYMPTOM']),
+        kind: z.enum(['STRIP', 'REPORT', 'XRAY', 'SYMPTOM']),
         status: z.enum(['match', 'other', 'unsure', 'saved']),
         medicineId: z.string().optional(),
         readName: z.string().max(120).optional(),
@@ -38,6 +38,13 @@ voiceRouter.post('/voice/turn', async (req, res) => {
   const { text, mode, cameraResult } = bodySchema.parse(req.body);
   if (!cameraResult && !/\p{L}/u.test(text)) {
     return res.status(400).json({ error: 'empty', message: 'No speech detected' });
+  }
+
+  // An X-ray can't be read (no free image model): say so plainly, it is already saved for the family and doctor.
+  if (cameraResult?.kind === 'XRAY') {
+    const reply = say('xraySaved', user.lang);
+    await prisma.chatMessage.create({ data: { userId: user.id, role: 'ASSISTANT', text: reply } });
+    return res.json({ reply, severity: null, openSos: false, camera: null, endConversation: false, awaitingYesNo: false });
   }
 
   // 1. Load or create VoiceSession; reset if older than 15 minutes.

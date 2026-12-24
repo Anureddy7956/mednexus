@@ -3,6 +3,7 @@ import type { Dose, Medicine } from '@/data/types';
 import { dictionaries, fill, type TKey } from '@/i18n';
 import { sosMessage, smsLink, whatsappLink } from '@/services/emergency';
 import { planReminders } from '@/services/reminders';
+import { nextScanStep } from '@/services/capture';
 import { nextDose, tabletWords } from '@/services/simpleHome';
 import { isStopWord, needsSos } from '@/services/triage';
 
@@ -76,5 +77,44 @@ describe('SOS words', () => {
     // Android separates numbers with ";" and starts the body with "?"; iOS uses "," and "&".
     expect(smsLink(['+919000000011', '+919000000012'], 'hi')).toMatch(/^sms:\+919000000011[;,]\+919000000012[?&]body=hi$/);
     expect(whatsappLink('90000 00011', 'hi')).toBe('whatsapp://send?phone=919000000011&text=hi');
+  });
+});
+
+describe('Simple-mode camera decisions', () => {
+  const zero = { frames: 0, unreadable: 0, nothing: 0, failures: 0 };
+
+  it('finishes on a matched or read strip, never on an unreadable one', () => {
+    expect(nextScanStep({ kind: 'STRIP', status: 'match', medicineId: 'm1' }, zero).action).toBe('strip');
+    const s = nextScanStep({ kind: 'STRIP', status: 'unreadable' }, zero);
+    expect(s.action).toBe('continue');
+    let tally = zero;
+    let step = s;
+    for (let i = 0; i < 5; i++) {
+      step = nextScanStep({ kind: 'STRIP', status: 'unreadable' }, tally);
+      tally = step.tally;
+    }
+    expect(step).toMatchObject({ action: 'strip', result: { status: 'unsure' } });
+  });
+
+  it('saves reports and X-rays as soon as it sees them', () => {
+    expect(nextScanStep({ kind: 'REPORT' }, zero)).toMatchObject({ action: 'save', kind: 'REPORT' });
+    expect(nextScanStep({ kind: 'XRAY' }, zero)).toMatchObject({ action: 'save', kind: 'XRAY' });
+  });
+
+  it('turns three text-less frames into a symptom photo, but keeps looking for an expected strip', () => {
+    let tally = zero;
+    let step = nextScanStep({ kind: 'NONE' }, tally);
+    for (let i = 0; i < 2; i++) {
+      tally = step.tally;
+      step = nextScanStep({ kind: 'NONE' }, tally);
+    }
+    expect(step).toMatchObject({ action: 'save', kind: 'SYMPTOM' });
+    expect(nextScanStep({ kind: 'NONE' }, { ...zero, nothing: 5 }, 'STRIP').action).toBe('continue');
+  });
+
+  it('speaks a network problem, then gives up on the second one', () => {
+    const first = nextScanStep('error', zero);
+    expect(first).toMatchObject({ action: 'continue', say: 'networkFail' });
+    expect(nextScanStep({ kind: 'NONE', unavailable: true }, first.tally)).toMatchObject({ action: 'giveUp', say: 'networkGaveUp' });
   });
 });

@@ -2,9 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { LiveScan } from '@/components/LiveScan';
 import { PinGate } from '@/components/PinGate';
 import { Screen } from '@/components/Screen';
+import { SmartCapture } from '@/components/SmartCapture';
 import { tap } from '@/components/ui';
 import type { Dose } from '@/data/types';
 import { useApi } from '@/hooks/useApi';
@@ -168,7 +168,7 @@ export default function SimpleHome() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('camera')}
-            onPress={() => void conv.openCamera('STRIP')}
+            onPress={() => void conv.openCamera('AUTO')}
             style={({ pressed }) => [styles.tile, styles.cameraTile, pressed && { opacity: 0.8 }]}
           >
             <Ionicons name="camera" size={44} color={colors.info} />
@@ -186,7 +186,12 @@ export default function SimpleHome() {
         </View>
       </Screen>
       {conv.state === 'camera' && conv.pendingCamera && (
-        <LiveScan kind={conv.pendingCamera} lang={lang} onResult={conv.onCameraResult} onCancel={conv.cancelCamera} />
+        <SmartCapture
+          hint={conv.pendingCamera === 'AUTO' ? undefined : conv.pendingCamera}
+          lang={lang}
+          onResult={conv.onCameraResult}
+          onCancel={conv.cancelCamera}
+        />
       )}
       {pinOpen && (
         <PinGate
